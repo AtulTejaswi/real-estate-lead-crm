@@ -20,8 +20,17 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Explicit non-root `USER 101` in `web/Dockerfile` (Trivy DS-0002, found by local scan).
 - Reworded README generated-client lines that tripped the gitleaks `generic-api-key` rule (no allowlist added).
 ### Verified locally
-- Backend `./mvnw verify` (11 tests, 1 Docker-only skip), web format/lint/types/7 tests/build, mobile format/analyze/8 tests, tokens check, OpenAPI check, web and Dart client regeneration idempotent, licence check (303 packages, 4 reviewed), gitleaks planted-secret test and history scan, OSV-Scanner (no issues), Trivy (no HIGH/CRITICAL) and CycloneDX SBOM (216 components).
+- Backend `./mvnw verify` (11 tests, 1 Docker-only skip), web format/lint/types/7 tests/build, mobile format/analyze/8 tests, tokens check, OpenAPI check, web and Dart client regeneration idempotent, licence check (4 reviewed; 314 packages after the recursive review fix), gitleaks planted-secret test and history scan, OSV-Scanner (no issues), Trivy (no HIGH/CRITICAL) and CycloneDX SBOM (216 components).
 - Not run locally at first: Compose stack, Docker image builds, Flyway Testcontainers test (Docker daemon off), GitHub-hosted CI, branch protection, Android/iOS builds.
+### Review fixes (2026-12-23)
+- Git file mode: `backend/mvnw` (and helper scripts) were committed as non-executable, so `./mvnw verify` would fail on the Linux CI runner. Marked executable in the Git index.
+- Removed stray committed file `flutter-releases.json` (tool download, not project content).
+- Web API client wrapper: removed duplicate base-URL env logic and the unused `toApiError`; the generated client already defaults to `/api/v1` from the OpenAPI contract. `configureApiClient(baseUrl)` is now explicit; added an `ApiError` test.
+- Mobile API client: removed the needless `apiSerializersProvider` and direct `built_value` dependency; `dioProvider` now closes Dio on dispose; `appConfigApiProvider` passes `standardSerializers` directly.
+- Mobile theme: removed redundant defaults and duplicated text styles (small `_textStyle` helper); weights and colours now come from generated tokens (`FontWeight` and typography weight constants). Token generator no longer emits the unused hard-coded `fontFamily` and `minTouchTarget`.
+- Mobile router: replaced five repeated branch blocks with a `_branch` helper; `CrmApp` only disposes a router it created.
+- Scanners and CI: planted-secret test now requires gitleaks to report a leak (any non-zero exit is not accepted); licence checker scans nested `node_modules` (303 -> 314 packages, same 4 review items); API client generation fails cleanly on a bad download; CI jobs have timeouts, pinned PyYAML, checksum-verified gitleaks/OSV-Scanner/Trivy downloads, and generated-client checks use `git status` so untracked outputs are caught too.
+
 ### Verified with Docker and Compose (2026-12-23)
 - Started Docker Desktop; `docker compose --env-file .env -f infra/compose/docker-compose.yml config` exit 0; built web and api images; `up -d` started all services (db, api, clamav healthy; storage up; web on `127.0.0.1:8080`).
 - API logs show Flyway applied `V1__baseline.sql` at startup; DB has `flyway_schema_history` row `1|true`, `app_metadata` `schema_phase=1`, extensions `pg_trgm` and `pgcrypto`.

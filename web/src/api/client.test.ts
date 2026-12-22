@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { configureApiClient, getAppConfig } from './client';
+import { ApiError, configureApiClient, getAppConfig, type ProblemDetails } from './client';
 
 const BASE = 'http://localhost:5173/api/v1';
 const server = setupServer();
@@ -63,5 +63,24 @@ describe('generated API client', () => {
     expect(result.data).toBeUndefined();
     expect(result.response?.status).toBe(404);
     expect(result.error).toMatchObject({ code: 'NOT_FOUND', traceId: 'trace-12345' });
+  });
+
+  it('wraps Problem Details in ApiError', () => {
+    const problem: ProblemDetails = {
+      type: 'about:blank',
+      title: 'Conflict',
+      status: 409,
+      code: 'RECORD_CHANGED',
+      traceId: 'trace-12345',
+      instance: '/api/v1/leads/1',
+    };
+
+    const error = new ApiError(problem, 409);
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('ApiError');
+    expect(error.message).toBe('Conflict');
+    expect(error.status).toBe(409);
+    expect(error.problem.code).toBe('RECORD_CHANGED');
   });
 });

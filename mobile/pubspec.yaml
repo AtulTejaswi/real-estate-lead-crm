@@ -13,7 +13,6 @@ dependencies:
   flutter_riverpod: 3.5.0
   go_router: 18.2.1
   dio: 5.11.1
-  built_value: 8.13.1
   crm_api:
     path: packages/crm_api
 

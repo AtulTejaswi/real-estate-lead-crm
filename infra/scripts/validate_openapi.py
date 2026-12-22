@@ -3,7 +3,7 @@
 
 Checks: valid YAML, OpenAPI 3.1.x, every $ref resolves, unique operationIds,
 every operation has tags, summary and responses, no OpenAPI 3.0-only `nullable`.
-Requires PyYAML. This covers structure only; api-contract tests arrive in Phase 1.
+Requires PyYAML. This covers structure only; api-contract tests start in Phase 2 with the first endpoints.
 
 Usage: python infra/scripts/validate_openapi.py
 """

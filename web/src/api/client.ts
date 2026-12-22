@@ -3,18 +3,13 @@ import type { Problem } from './generated/types.gen';
 
 export type ProblemDetails = Problem;
 
-export function apiBaseUrl(): string {
-  return import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
-}
-
-/** Point the generated client at a base URL. Called once at startup and by tests. */
-export function configureApiClient(baseUrl: string = apiBaseUrl()) {
+/**
+ * Point the shared generated client at a different base URL. The generator already sets the
+ * default to `/api/v1` (from the OpenAPI contract); tests or a split-origin deployment call this.
+ */
+export function configureApiClient(baseUrl: string): void {
   client.setConfig({ baseUrl });
-  return client;
 }
-
-/** Shared browser client. Access-token and CSRF handling are added in Phase 2. */
-export const api = configureApiClient();
 
 export class ApiError extends Error {
   readonly problem: ProblemDetails;
@@ -26,10 +21,6 @@ export class ApiError extends Error {
     this.problem = problem;
     this.status = status;
   }
-}
-
-export function toApiError(problem: ProblemDetails, status: number): ApiError {
-  return new ApiError(problem, status);
 }
 
 export { getAppConfig } from './generated/sdk.gen';

@@ -1,4 +1,3 @@
-import 'package:built_value/serializer.dart';
 import 'package:crm_api/crm_api.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,7 +27,7 @@ class ApiProblem implements Exception {
 
   factory ApiProblem.fromResponse(Response<dynamic> response) {
     final dynamic data = response.data;
-    final map = data is Map ? data : const <String, dynamic>{};
+    final map = data is Map<String, dynamic> ? data : const <String, dynamic>{};
     final status = response.statusCode ?? 0;
     final code = map['code'];
     final title = map['title'];
@@ -99,13 +98,12 @@ Dio createDio({
   return dio;
 }
 
-final dioProvider = Provider<Dio>((ref) => createDio());
-
-final apiSerializersProvider = Provider<Serializers>(
-  (ref) => standardSerializers,
-);
+final dioProvider = Provider<Dio>((ref) {
+  final dio = createDio();
+  ref.onDispose(dio.close);
+  return dio;
+});
 
 final appConfigApiProvider = Provider<AppConfigApi>(
-  (ref) =>
-      AppConfigApi(ref.watch(dioProvider), ref.watch(apiSerializersProvider)),
+  (ref) => AppConfigApi(ref.watch(dioProvider), standardSerializers),
 );

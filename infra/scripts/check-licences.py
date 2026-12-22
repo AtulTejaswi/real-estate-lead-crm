@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Licence gate for installed web dependencies (plan section 2.2 licence rule).
 
-Reads every package in web/node_modules and classifies the declared licence:
+Reads every package in web/node_modules (including nested node_modules) and classifies
+the declared licence:
   ALLOWED  - MIT, Apache-2.0, BSD, ISC, PostgreSQL and similar permissive licences.
   REVIEW   - MPL, LGPL, EPL, CC-BY, Python-2.0, Artistic-2.0: reported for the
              dependency register; not a failure by itself, must be reviewed before release.
@@ -39,8 +40,19 @@ ALLOWED = {
 }
 REVIEW_PREFIXES = ("MPL-", "EPL-", "LGPL-", "CC-BY-", "Python-", "Artistic-")
 FORBIDDEN_PREFIXES = ("AGPL-", "GPL-", "SSPL-", "BUSL-", "Commons-Clause")
-FORBIDDEN_EXACT = {"UNLICENSED", "SSPL-1.0", "BUSL-1.1", "Commons-Clause", "Elastic-2.0", "PolyForm-Noncommercial-1.0.0"}
-FORBIDDEN_EXACT.update({"AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-2.0", "GPL-3.0"})
+FORBIDDEN_EXACT = {
+    "UNLICENSED",
+    "SSPL-1.0",
+    "BUSL-1.1",
+    "Commons-Clause",
+    "Elastic-2.0",
+    "PolyForm-Noncommercial-1.0.0",
+    "AGPL-3.0",
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "GPL-2.0",
+    "GPL-3.0",
+}
 
 
 def tokenize(expr: str) -> list[str]:
@@ -63,7 +75,7 @@ def classify(license_text: str) -> tuple[str, str]:
         if token in allowed:
             cats.append("ALLOWED")
         elif token in forbidden_exact or token.startswith(forbidden_prefixes):
-            # GPL-2.0-only / GPL-3.0-or-later etc. (LGPL is checked first via review below)
+            # AGPL/GPL/SSPL/BUSL prefixes. LGPL starts with "lgpl-", so it falls to REVIEW.
             cats.append("FORBIDDEN")
         elif token.startswith(review_prefixes):
             cats.append("REVIEW")
@@ -93,21 +105,24 @@ def read_license(data: dict) -> str:
     return ""
 
 
-def iter_packages(node_modules: Path):
+def iter_packages(node_modules: Path, prefix: str = ""):
+    """Yield (display name, package.json path) for every package, including nested installs."""
     if not node_modules.is_dir():
         return
     for entry in sorted(node_modules.iterdir()):
         if not entry.is_dir() or entry.name.startswith("."):
             continue
         if entry.name.startswith("@"):
-            for scoped in sorted(entry.iterdir()):
-                pkg = scoped / "package.json"
-                if pkg.is_file():
-                    yield f"{entry.name}/{scoped.name}", pkg
+            scoped_dirs = [(f"{prefix}{entry.name}/{d.name}", d) for d in sorted(entry.iterdir()) if d.is_dir()]
         else:
-            pkg = entry / "package.json"
+            scoped_dirs = [(f"{prefix}{entry.name}", entry)]
+        for name, pkg_dir in scoped_dirs:
+            pkg = pkg_dir / "package.json"
             if pkg.is_file():
-                yield entry.name, pkg
+                yield name, pkg
+            nested = pkg_dir / "node_modules"
+            if nested.is_dir():
+                yield from iter_packages(nested, prefix=f"{name}>")
 
 
 def main() -> int:
@@ -120,7 +135,12 @@ def main() -> int:
     counts = {"ALLOWED": 0, "REVIEW": 0, "FORBIDDEN": 0, "UNKNOWN": 0}
     review: list[str] = []
     bad: list[str] = []
+    seen: set[Path] = set()
     for name, pkg_path in iter_packages(node_modules):
+        resolved = pkg_path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
         try:
             data = json.loads(pkg_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:

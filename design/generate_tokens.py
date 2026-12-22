@@ -69,7 +69,7 @@ def build_dart(tokens: dict) -> str:
         "// Plain constants only; the Flutter ThemeData mapping is in app_theme.dart.",
         "// ignore_for_file: constant_identifier_names",
         "",
-        "import 'dart:ui' show Color;",
+        "import 'dart:ui' show Color, FontWeight;",
         "",
         "class DesignTokens {",
         "  DesignTokens._();",
@@ -78,7 +78,10 @@ def build_dart(tokens: dict) -> str:
     for name, spec in tokens["typography"]["scale"].items():
         out.append(f"  static const double type_{name}_size = {spec['size']};")
         out.append(f"  static const double type_{name}_lineHeight = {spec['lineHeight']};")
-        out.append(f"  static const int type_{name}_weight = {spec['weight']};")
+        out.append(f"  static const FontWeight type_{name}_weight = FontWeight.w{spec['weight']};")
+    out.append("")
+    for key, value in tokens["typography"]["weights"].items():
+        out.append(f"  static const FontWeight typography_weights_{key} = FontWeight.w{value};")
     out.append("")
     for group, values in tokens["color"].items():
         for key, value in values.items():
@@ -95,9 +98,6 @@ def build_dart(tokens: dict) -> str:
     for key, value in tokens["motion"].items():
         if isinstance(value, (int, float)):
             out.append(f"  static const int motion_{key}Ms = {value};")
-    out.append("")
-    out.append("  static const String fontFamily = \"Inter, Noto Sans\";")
-    out.append("  static const double minTouchTarget = 48;")
     out.append("}")
     return "\n".join(out) + "\n"
 

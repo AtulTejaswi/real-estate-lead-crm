@@ -129,3 +129,23 @@ Docker Desktop was started on the Windows build machine (`Start-Process "C:\Prog
 Defects fixed in this verification: Compose env-file lookup, PostgreSQL 18 volume path, JVM timezone for PostgreSQL 18, `.mvn/jvm.config` missing in the API image (plus cached Maven downloads), nginx rate-limit status 429.
 
 The stack is left running at `http://localhost:8080`. Stop it with `docker compose --env-file .env -f infra/compose/docker-compose.yml down`. Other unrelated containers on the machine were not touched. The GitHub CI workflow is still unverified on GitHub.
+
+## 8. Code review pass (23 December 2026)
+
+A second review of the Phase 1 code, CI workflow and scanner scripts found and fixed these points:
+
+| Area | Finding | Fix |
+|---|---|---|
+| Git / CI | `backend/mvnw` was stored as mode 100644. The `backend` CI job runs `./mvnw`, which would fail with permission denied on the Linux runner | Marked `backend/mvnw`, `mobile/tool/generate_api.sh`, `design/generate_tokens.py` and the shell/Python scripts in `infra/scripts/` as executable (100755) in the Git index |
+| Repository | `flutter-releases.json` (276 KB tool download) was committed by mistake | Removed with `git rm` |
+| Web client wrapper | `configureApiClient()` and `apiBaseUrl()` repeated the `/api/v1` default that `@hey-api/openapi-ts` already writes into `client.gen.ts`; `toApiError` was an unused one-line alias | Removed them; `configureApiClient(baseUrl)` is explicit for tests or split-origin use; added a test for `ApiError` (web tests: 8 passed) |
+| Mobile client wiring | `apiSerializersProvider` wrapped a constant; `built_value` was a direct app dependency only to name `Serializers`; `dioProvider` never closed its Dio instance | Removed the serializers provider and the direct `built_value` entry; `AppConfigApi` receives `standardSerializers`; `dioProvider` calls `dio.close` on dispose |
+| Mobile theme | Theme repeated the same text style code six times, hard-coded `FontWeight.w600` and `Colors.white`, and repeated defaults (`useMaterial3`, `visualDensity`, `splashFactory`, `isDense`) | Added a small `_textStyle` helper, removed the redundant settings, and used generated token colours and weights. The generator now emits `FontWeight` constants and typography weights; removed the unused hard-coded `fontFamily` and `minTouchTarget` (duplicate of `size_touch_target_min`) |
+| Mobile app and router | Five repeated branch blocks; `CrmApp.dispose` disposed a router passed in by the caller | Added a `_branch` helper; `CrmApp` disposes only the router it created |
+| Secret script | Treated any non-zero gitleaks exit as "secret found", so a broken gitleaks run could be read as a pass | The planted-secret test now also requires `leaks found` in the gitleaks output; otherwise it fails with the log |
+| Licence check | Only top-level `web/node_modules` was read; 11 nested `node_modules` were skipped | Recursive scan; 314 packages checked (was 303), 0 forbidden, 0 unknown, same 4 review items |
+| Generator script | `curl -sSL` could save an error page as the generator jar and cache it | `curl -fsSL` to a `.part` file, then rename; empty jar re-downloads |
+| CI workflow | No job timeouts; unpinned `pyyaml`; `git diff --exit-code` misses new untracked generated files; scanner downloads had no checksum | Added timeouts (10-20 min), `pyyaml==6.0.3`, `git status --porcelain` checks for both generated clients, and SHA-256 checks for gitleaks 8.30.1, OSV-Scanner 2.8.1 and Trivy 0.77.0 (hashes taken from the downloaded Linux release assets) |
+| OpenAPI validator | Docstring said contract tests arrive in Phase 1 | Corrected to Phase 2 |
+
+Checks after the review: `python design/generate_tokens.py --check` OK; web format, lint, typecheck, 8 tests and build passed; mobile format, analyze (no issues) and 8 tests passed; `python infra/scripts/check-licences.py` 314 packages, exit 0; `python infra/scripts/validate_openapi.py` OK; planted-secret script OK; `ci.yml` parses as YAML. Not re-run: Docker stack rebuild (no backend or container input changed except none) and the GitHub workflow itself.

@@ -10,9 +10,15 @@ GEN_JAR="${TMPDIR:-/tmp}/openapi-generator-cli-${GEN_VERSION}.jar"
 GEN_URL="https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/${GEN_VERSION}/openapi-generator-cli-${GEN_VERSION}.jar"
 PKG_DIR="${REPO_ROOT}/mobile/packages/crm_api"
 
-if [ ! -f "${GEN_JAR}" ]; then
+if [ ! -s "${GEN_JAR}" ]; then
   echo "Downloading OpenAPI Generator ${GEN_VERSION}..."
-  curl -sSL -o "${GEN_JAR}" "${GEN_URL}"
+  # Write to a .part file first so a failed download is never cached as the jar.
+  if ! curl -fsSL -o "${GEN_JAR}.part" "${GEN_URL}"; then
+    rm -f "${GEN_JAR}.part"
+    echo "FAIL: could not download OpenAPI Generator ${GEN_VERSION} from ${GEN_URL}" >&2
+    exit 1
+  fi
+  mv "${GEN_JAR}.part" "${GEN_JAR}"
 fi
 
 java -jar "${GEN_JAR}" generate \

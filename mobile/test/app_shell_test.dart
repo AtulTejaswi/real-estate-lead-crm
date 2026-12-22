@@ -33,6 +33,14 @@ void main() {
     expect(theme.colorScheme.primary, DesignTokens.color_primary_500);
     expect(theme.scaffoldBackgroundColor, DesignTokens.color_surface_page);
     expect(theme.appBarTheme.backgroundColor, DesignTokens.color_surface_card);
+    expect(
+      theme.textTheme.headlineSmall?.fontWeight,
+      DesignTokens.type_xl_weight,
+    );
+    expect(
+      theme.textTheme.titleMedium?.fontWeight,
+      DesignTokens.typography_weights_semibold,
+    );
   });
 
   testWidgets('navigates to Leads, Follow-ups, Properties and Profile', (

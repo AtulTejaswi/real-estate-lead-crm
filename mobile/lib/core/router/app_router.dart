@@ -6,6 +6,7 @@ import 'package:crm_mobile/features/profile/profile_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
 import 'package:crm_mobile/features/shell/app_shell.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Routes for the Phase 1 shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile.
 /// Auth redirects and deep links are added in Phase 2.
@@ -21,48 +22,19 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/home',
-                builder: (context, state) => const HomeScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/leads',
-                builder: (context, state) => const LeadsScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/follow-ups',
-                builder: (context, state) => const FollowUpsScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/properties',
-                builder: (context, state) => const PropertiesScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/profile',
-                builder: (context, state) => const ProfileScreen(),
-              ),
-            ],
-          ),
+          _branch('/home', const HomeScreen()),
+          _branch('/leads', const LeadsScreen()),
+          _branch('/follow-ups', const FollowUpsScreen()),
+          _branch('/properties', const PropertiesScreen()),
+          _branch('/profile', const ProfileScreen()),
         ],
       ),
     ],
+  );
+}
+
+StatefulShellBranch _branch(String path, Widget screen) {
+  return StatefulShellBranch(
+    routes: [GoRoute(path: path, builder: (context, state) => screen)],
   );
 }

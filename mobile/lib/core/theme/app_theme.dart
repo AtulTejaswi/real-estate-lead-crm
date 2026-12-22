@@ -8,56 +8,56 @@ ThemeData buildAppTheme() {
     primary: DesignTokens.color_primary_500,
     onPrimary: DesignTokens.color_button_primary_fg,
     secondary: DesignTokens.color_accent_500,
-    onSecondary: Colors.white,
+    onSecondary: DesignTokens.color_text_inverse,
     surface: DesignTokens.color_surface_card,
     onSurface: DesignTokens.color_text_primary,
     error: DesignTokens.color_semantic_danger_fg,
-    onError: Colors.white,
+    onError: DesignTokens.color_text_inverse,
     outline: DesignTokens.color_surface_border_strong,
   );
 
   final base = ThemeData(
-    useMaterial3: true,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: DesignTokens.color_surface_page,
-    visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    splashFactory: InkSparkle.splashFactory,
   );
 
   return base.copyWith(
     textTheme: base.textTheme.copyWith(
-      headlineSmall: const TextStyle(
-        fontSize: DesignTokens.type_xl_size,
-        height: DesignTokens.type_xl_lineHeight / DesignTokens.type_xl_size,
-        fontWeight: FontWeight.w600,
+      headlineSmall: _textStyle(
+        size: DesignTokens.type_xl_size,
+        lineHeight: DesignTokens.type_xl_lineHeight,
+        weight: DesignTokens.type_xl_weight,
         color: DesignTokens.color_text_primary,
       ),
-      titleLarge: const TextStyle(
-        fontSize: DesignTokens.type_lg_size,
-        height: DesignTokens.type_lg_lineHeight / DesignTokens.type_lg_size,
-        fontWeight: FontWeight.w600,
+      titleLarge: _textStyle(
+        size: DesignTokens.type_lg_size,
+        lineHeight: DesignTokens.type_lg_lineHeight,
+        weight: DesignTokens.type_lg_weight,
         color: DesignTokens.color_text_primary,
       ),
-      titleMedium: const TextStyle(
-        fontSize: DesignTokens.type_md_size,
-        height: DesignTokens.type_md_lineHeight / DesignTokens.type_md_size,
-        fontWeight: FontWeight.w600,
+      titleMedium: _textStyle(
+        size: DesignTokens.type_md_size,
+        lineHeight: DesignTokens.type_md_lineHeight,
+        weight: DesignTokens.typography_weights_semibold,
         color: DesignTokens.color_text_primary,
       ),
-      bodyLarge: const TextStyle(
-        fontSize: DesignTokens.type_md_size,
-        height: DesignTokens.type_md_lineHeight / DesignTokens.type_md_size,
+      bodyLarge: _textStyle(
+        size: DesignTokens.type_md_size,
+        lineHeight: DesignTokens.type_md_lineHeight,
+        weight: DesignTokens.type_md_weight,
         color: DesignTokens.color_text_primary,
       ),
-      bodyMedium: const TextStyle(
-        fontSize: DesignTokens.type_sm_size,
-        height: DesignTokens.type_sm_lineHeight / DesignTokens.type_sm_size,
+      bodyMedium: _textStyle(
+        size: DesignTokens.type_sm_size,
+        lineHeight: DesignTokens.type_sm_lineHeight,
+        weight: DesignTokens.type_sm_weight,
         color: DesignTokens.color_text_secondary,
       ),
-      bodySmall: const TextStyle(
-        fontSize: DesignTokens.type_xs_size,
-        height: DesignTokens.type_xs_lineHeight / DesignTokens.type_xs_size,
+      bodySmall: _textStyle(
+        size: DesignTokens.type_xs_size,
+        lineHeight: DesignTokens.type_xs_lineHeight,
+        weight: DesignTokens.type_xs_weight,
         color: DesignTokens.color_text_secondary,
       ),
     ),
@@ -82,11 +82,7 @@ ThemeData buildAppTheme() {
       space: 1,
     ),
     inputDecorationTheme: InputDecorationTheme(
-      isDense: false,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: DesignTokens.spacing_3,
-        vertical: DesignTokens.spacing_3,
-      ),
+      contentPadding: const EdgeInsets.all(DesignTokens.spacing_3),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(DesignTokens.radius_md),
         borderSide: const BorderSide(
@@ -107,5 +103,19 @@ ThemeData buildAppTheme() {
       ),
     ),
     focusColor: DesignTokens.color_focus_ring.withValues(alpha: 0.24),
+  );
+}
+
+TextStyle _textStyle({
+  required double size,
+  required double lineHeight,
+  required FontWeight weight,
+  required Color color,
+}) {
+  return TextStyle(
+    fontSize: size,
+    height: lineHeight / size,
+    fontWeight: weight,
+    color: color,
   );
 }

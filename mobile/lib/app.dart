@@ -1,7 +1,7 @@
 import 'package:crm_mobile/core/router/app_router.dart';
 import 'package:crm_mobile/core/theme/app_theme.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CrmApp extends StatefulWidget {
   const CrmApp({super.key, this.router});
@@ -14,10 +14,13 @@ class CrmApp extends StatefulWidget {
 
 class _CrmAppState extends State<CrmApp> {
   late final GoRouter _router = widget.router ?? createAppRouter();
+  late final bool _ownsRouter = widget.router == null;
 
   @override
   void dispose() {
-    _router.dispose();
+    if (_ownsRouter) {
+      _router.dispose();
+    }
     super.dispose();
   }
 

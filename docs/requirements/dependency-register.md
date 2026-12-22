@@ -25,7 +25,7 @@ Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGP
 
 ## 2. Web (`web/package.json`)
 
-Installed packages checked by `infra/scripts/check-licences.py`: 303 total, 0 forbidden, 0 unknown, 4 review (all transitive build/test tooling, listed in section 6).
+Installed packages checked by `infra/scripts/check-licences.py` (including nested `node_modules`): 314 total, 0 forbidden, 0 unknown, 4 review (all transitive build/test tooling, listed in section 6).
 
 | Dependency | Version | Purpose | Licence | Maintenance |
 |---|---|---|---|---|
@@ -52,7 +52,7 @@ Installed packages checked by `infra/scripts/check-licences.py`: 303 total, 0 fo
 | `flutter_riverpod` | 3.5.0 | State management and dependency injection | MIT | Active |
 | `go_router` | 18.2.1 | Routing; stateful bottom navigation shell | BSD-3-Clause | Active |
 | `dio` | 5.11.1 | HTTP client (used by the generated client) | MIT | Active |
-| `built_value` (+ `built_collection`) | 8.13.1 (5.1.1) | Immutable models and serializers in the generated client | BSD-3-Clause | Active |
+| `built_value` (+ `built_collection`) | 8.13.1 (5.1.1) | Immutable models and serializers in the generated client | BSD-3-Clause | Active; transitive through `crm_api` (the app does not import it directly) |
 | `one_of`, `one_of_serializer` | 1.5.0 | `oneOf` support in the generated client | BSD-3-Clause | Active |
 | `flutter_lints` | 6.0.0 | Lint rules | BSD-3-Clause | Active |
 | `built_value_generator`, `build_runner` | 8.13.0 / 2.16.2+1 | Code generation for the Dart client serializers | BSD-3-Clause | Active; dev only; `build_runner` pinned to 2.16.2+1 (2.17.x conflicts with built_value_generator 8.13.0) |
@@ -83,7 +83,7 @@ Installed packages checked by `infra/scripts/check-licences.py`: 303 total, 0 fo
 
 ## 6. Licence gate and review list
 
-- `infra/scripts/check-licences.py` checks every package in `web/node_modules`. It fails on forbidden (AGPL/GPL/SSPL/BUSL/Commons Clause/UNLICENSED) or unknown licences, and lists review items.
+- `infra/scripts/check-licences.py` checks every package in `web/node_modules`, including nested `node_modules`. It fails on forbidden (AGPL/GPL/SSPL/BUSL/Commons Clause/UNLICENSED) or unknown licences, and lists review items.
 - CI also runs Trivy (vulnerabilities, secrets, misconfiguration, licence scan) and produces a CycloneDX SBOM artifact per run.
 - Reviewed and accepted, backend: Hibernate ORM (LGPL-2.1, unmodified library), Logback (EPL-1.0/LGPL-2.1), JUnit (EPL-2.0, tests only).
 - Reviewed and accepted, web transitive build/test tooling: `caniuse-lite` (CC-BY-4.0, browser data), `lightningcss` and `lightningcss-win32-x64-msvc` (MPL-2.0, CSS tool used by Vite), `argparse` (Python-2.0, permissive). These are not shipped in the built web assets as separate licensed code; keep them listed here and re-check after upgrades.

@@ -2,26 +2,30 @@
 // Plain constants only; the Flutter ThemeData mapping is in app_theme.dart.
 // ignore_for_file: constant_identifier_names
 
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, FontWeight;
 
 class DesignTokens {
   DesignTokens._();
 
   static const double type_xs_size = 12;
   static const double type_xs_lineHeight = 16;
-  static const int type_xs_weight = 400;
+  static const FontWeight type_xs_weight = FontWeight.w400;
   static const double type_sm_size = 14;
   static const double type_sm_lineHeight = 20;
-  static const int type_sm_weight = 400;
+  static const FontWeight type_sm_weight = FontWeight.w400;
   static const double type_md_size = 16;
   static const double type_md_lineHeight = 24;
-  static const int type_md_weight = 400;
+  static const FontWeight type_md_weight = FontWeight.w400;
   static const double type_lg_size = 20;
   static const double type_lg_lineHeight = 28;
-  static const int type_lg_weight = 600;
+  static const FontWeight type_lg_weight = FontWeight.w600;
   static const double type_xl_size = 24;
   static const double type_xl_lineHeight = 32;
-  static const int type_xl_weight = 600;
+  static const FontWeight type_xl_weight = FontWeight.w600;
+
+  static const FontWeight typography_weights_regular = FontWeight.w400;
+  static const FontWeight typography_weights_medium = FontWeight.w500;
+  static const FontWeight typography_weights_semibold = FontWeight.w600;
 
   static const Color color_neutral_0 = Color(0xFFFFFFFF);
   static const Color color_neutral_50 = Color(0xFFF7F8FA);
@@ -122,7 +126,4 @@ class DesignTokens {
   static const int motion_fastMs = 120;
   static const int motion_baseMs = 180;
   static const int motion_slowMs = 240;
-
-  static const String fontFamily = "Inter, Noto Sans";
-  static const double minTouchTarget = 48;
 }

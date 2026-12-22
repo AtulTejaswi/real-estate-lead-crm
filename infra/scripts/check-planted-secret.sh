@@ -2,7 +2,7 @@
 # Secret-scan gate (Phase 1 acceptance test: CI must fail on a planted secret).
 #
 # Test 1: writes a fake GitHub token into a temporary folder and proves that
-#         gitleaks fails (non-zero exit).
+#         gitleaks fails (non-zero exit) and reports the leak.
 # Test 2: scans the repository git history with the same configuration and
 #         proves that it passes (zero exit).
 #
@@ -24,7 +24,7 @@ fi
 
 PYTHON_BIN="$(command -v python3 || command -v python || true)"
 if [ -z "$PYTHON_BIN" ]; then
-  echo "FAIL: python3 is needed to generate the fake token." >&2
+  echo "FAIL: Python 3 is needed to generate the fake token." >&2
   exit 2
 fi
 
@@ -42,6 +42,12 @@ PLANTED_EXIT=$?
 set -e
 if [ "$PLANTED_EXIT" -eq 0 ]; then
   echo "FAIL: planted secret was not detected." >&2
+  cat "$TMP_DIR/planted.log" >&2
+  exit 1
+fi
+# A non-zero exit alone is not enough: gitleaks must have reported the leak, not failed to run.
+if ! grep -q "leaks found" "$TMP_DIR/planted.log"; then
+  echo "FAIL: gitleaks exited with $PLANTED_EXIT without reporting a leak (check setup/config)." >&2
   cat "$TMP_DIR/planted.log" >&2
   exit 1
 fi
