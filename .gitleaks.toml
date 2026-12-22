@@ -1,0 +1,6 @@
+# Secret-scan configuration for gitleaks v8.30.1.
+# Extends the default rule set. Do not add broad allowlists: false negatives hide real leaks.
+title = "CRM gitleaks configuration"
+
+[extend]
+useDefault = true

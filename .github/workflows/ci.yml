@@ -1,0 +1,173 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend - format, Error Prone, tests, migration, package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Verify (Spotless check, compile with Error Prone -Werror, tests, jar)
+        working-directory: backend
+        run: ./mvnw -B -ntp verify
+
+  web:
+    name: Web - format, lint, types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Format check
+        working-directory: web
+        run: npm run format:check
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+      - name: Type check
+        working-directory: web
+        run: npm run typecheck
+      - name: Tests
+        working-directory: web
+        run: npm test
+      - name: Build
+        working-directory: web
+        run: npm run build
+
+  mobile:
+    name: Mobile - format, analyze, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+      - name: Install
+        working-directory: mobile
+        run: flutter pub get
+      - name: Format check
+        working-directory: mobile
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze
+        working-directory: mobile
+        run: flutter analyze
+      - name: Tests
+        working-directory: mobile
+        run: flutter test
+
+  generated:
+    name: Contracts, design tokens and generated clients are in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Validator dependencies
+        run: python -m pip install pyyaml
+      - name: Design tokens are up to date
+        run: python design/generate_tokens.py --check
+      - name: OpenAPI structure checks
+        run: python infra/scripts/validate_openapi.py
+      - name: Web API client is up to date
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run generate:api
+          git diff --exit-code -- src/api/generated
+      - name: Dart API client is up to date
+        run: |
+          bash mobile/tool/generate_api.sh
+          git diff --exit-code -- mobile/packages/crm_api
+
+  security:
+    name: Security - secrets, licences, dependencies, SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install gitleaks 8.30.1
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" gitleaks
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Secret scan (planted-secret test and repository history)
+        run: bash infra/scripts/check-planted-secret.sh
+      - name: Licence check (web dependencies)
+        run: |
+          npm --prefix web ci --no-audit --no-fund
+          python infra/scripts/check-licences.py
+      - name: Install OSV-Scanner 2.8.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL -o "$RUNNER_TEMP/bin/osv-scanner" https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64
+          chmod +x "$RUNNER_TEMP/bin/osv-scanner"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: OSV-Scanner (known vulnerabilities in all lockfiles)
+        run: osv-scanner scan source --recursive . --format table
+      - name: Install Trivy 0.77.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b "$RUNNER_TEMP/bin" v0.77.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Trivy (vulnerabilities, secrets, misconfiguration)
+        run: |
+          trivy fs --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret,misconfig \
+            --skip-dirs web/node_modules --skip-dirs '**/.dart_tool' .
+      - name: SBOM (CycloneDX)
+        run: |
+          trivy fs --format cyclonedx --output sbom.cdx.json --scanners license \
+            --skip-dirs web/node_modules --skip-dirs '**/.dart_tool' .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          if-no-files-found: error

@@ -1,0 +1,4 @@
+# Local development profile. Never use in production.
+logging:
+  level:
+    com.example.crm: DEBUG

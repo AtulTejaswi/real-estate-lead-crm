@@ -1,0 +1,32 @@
+# Changelog
+
+Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
+
+## [Unreleased] - Phase 1: Foundations (2026-12-22)
+### Added
+- Backend (Spring Boot 4.2.1, Java 25): Maven wrapper (3.9.16), Error Prone with `-Werror`, Spotless check in `verify`, Flyway baseline `V1__baseline.sql` (pgcrypto, pg_trgm, `app_metadata`), RFC 9457 error handler with `traceId` and 422 validation format, liveness/readiness health probes, ECS JSON logs in the `prod` profile, internal-only actuator exposure, module packages with ArchUnit boundary test.
+- Backend tests: health/smoke tests (4), validation error tests (4), Flyway migration on Testcontainers PostgreSQL (1; skipped without Docker), module boundary test (2).
+- Web (React 19.3.1, Vite 8.4.5, TypeScript 6.0.3): app shell with providers, routing, placeholder screens, theme with generated tokens, generated API client (`@hey-api/openapi-ts` 0.99.0) and MSW tests.
+- Mobile (Flutter 3.50.4, Dart 3.14.4): shell with `material_ui` 1.14 theme, go_router 18 five-tab navigation and sign-in placeholder, Riverpod, Dio client wrapper with Problem Details handling, generated Dart client (`OpenAPI Generator` 7.28.0, `dart-dio`, local package `crm_api`), Android (API 36) and iOS (15.0) platform folders with placeholder identifiers, widget and client tests.
+- Design token generator writes to `web/src/styles/generated/tokens.css` and `mobile/lib/core/theme/tokens.dart`; `--check` mode for CI.
+- Compose stack (`infra/compose/docker-compose.yml`): PostgreSQL 18, SeaweedFS 4.59, ClamAV 1.5.5, API, nginx-unprivileged edge with SPA, `/api` proxy, `/actuator` blocked, security headers and rate limits. Dockerfiles for API (non-root JRE 25) and web (multi-stage Node 26 build).
+- CI (`.github/workflows/ci.yml`): backend, web, mobile, generated-files and security jobs; gitleaks 8.30.1 with planted-secret test, licence checker for web dependencies, OSV-Scanner 2.8.1, Trivy 0.77.0 and CycloneDX SBOM artifact.
+- Docs: dependency register, CI and branch-protection runbook, Phase 1 report; plan copy updated to revision 1.1 (ADR-0004, ADR-0005, D1-D3 decided); ADRs 0004 and 0005 marked Accepted; decisions register and design README updated.
+- Git repository initialised on branch `main` with the first commit.
+### Fixed
+- Used `material_ui` 1.14 instead of the deprecated `package:flutter/material.dart` (Flutter 3.50).
+- TypeScript pinned to 6.0.3 because typescript-eslint 8.77 does not accept TypeScript 7 yet.
+
+## [Unreleased] - Phase 0: Discovery and design (2026-12-22)
+### Added
+- Registered the master plan as `docs/MASTER_PLAN.md` (exact copy of the received plan v1.0).
+- Phase 0 pack: requirement register with IDs, decisions register (D1-D7), ERD and data model, wireframes for all screens and states, design tokens with generator (web CSS and Flutter Dart), OpenAPI 3.1 draft covering all planned endpoints, permission matrix, STRIDE threat model, security checklist and standards mapping, data inventory and DPDP notes, ADRs 0001-0005, OpenAPI structure validator, root README, this changelog.
+- Proposed requirement IDs for items without IDs in the plan: REP-01..10, SET-01..08, PLAT-01, STORE-01.
+### Findings recorded
+- DPDP main compliance date corrected from 14 May 2027 to 13 May 2027 (proposed, ADR-0004).
+- MinIO archived and AGPL; SeaweedFS Apache 2.0 confirmed (ADR-0002).
+- Local machine lacks the plan toolchain versions (Java 25, Node 26 LTS, Flutter 3.50); folder is not a Git repository.
+### Not done (by rule or owner action)
+- No application, infrastructure or CI code (Phase 0 rule).
+- User interviews (3-5 agents/managers), company registration, developer accounts and lawyer engagement are owner actions.
+- D1 and D3 remain open; D2 needed by Phase 1.

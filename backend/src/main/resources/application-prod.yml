@@ -1,0 +1,5 @@
+# Production profile: structured JSON logs (ECS) for the log pipeline. No stack traces in responses (set in application.yml).
+logging:
+  structured:
+    format:
+      console: ecs

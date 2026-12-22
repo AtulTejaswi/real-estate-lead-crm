@@ -1,0 +1,92 @@
+# Security checklist and standards mapping
+
+Status: Phase 0 baseline (all items open). Targets from plan 8.1: OWASP ASVS 5.0 Level 2, MASVS, OWASP API Security Top 10 (2023), OWASP Top 10:2025.
+This is a working checklist with planned evidence. **It is not a compliance claim.** Each item is ticked only when the named test or evidence exists and passes in CI.
+ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 0; confirm exact chapter/requirement numbering against the official ASVS 5.0 text in Phase 1 and link each L2 requirement ID.
+
+## 1. Plan section 8.1 checklist
+
+| # | Control | Phase | Planned evidence | Status |
+|---|---|---|---|---|
+| S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0) |
+| S-02 | Server-side validation; parameterised queries only | 2-3 | Bean validation + unit tests; sort/filter allow-list; SAST | Open |
+| S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Open |
+| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2 | Nginx config tests, ZAP baseline, header test | Open |
+| S-05 | Rate and request-size limits at Nginx and application | 2 | Nginx config, app throttling tests, k6 | Open |
+| S-06 | Secrets outside Git; secret scanning; key rotation documented | 1 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Open |
+| S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Open |
+| S-08 | Logs exclude passwords, tokens and contact details | 2 | Log redaction allow-list + log-scan test | Open |
+| S-09 | Containers run non-root, pinned images; DB and storage not public | 1 | Dockerfile review, Trivy, Compose network review | Open |
+| S-10 | Server hardening: SSH keys only, firewall, automatic updates | 1, 10 | Provisioning script + server checklist | Open |
+| S-11 | Dependency, container and licence scans; SBOM per release | 1 | CI gates (OSV-Scanner, Trivy, licence check, CycloneDX SBOM) | Open |
+| S-12 | Signed mobile releases, obfuscation, no secrets in apps | 1, 12 | CI signing config, artifact scan, review | Open |
+| S-13 | Mobile: clear cached data on logout/revocation; screen privacy in app switcher | 2-5 | Widget/e2e tests + device check | Open |
+| S-14 | Independent penetration test before first paying customer | 10 | External report + retest | Open |
+
+## 2. ASVS 5.0 Level 2 map (working set)
+
+| ASVS area | Controls in this product | Phase | Evidence |
+|---|---|---|---|
+| Encoding and sanitisation | Output escaping, no raw HTML rendering, CSV formula neutralisation, header injection prevention | 1-7 | Component tests, export tests, ZAP |
+| Validation and business logic | DTO validation, field allow-lists, scope/business rules in services, idempotency, concurrency `If-Match`, import validation | 2-7 | Unit + integration + mutation (PIT) |
+| Web frontend security | CSP, no tokens in localStorage, CSRF for cookie refresh, secure cookie flags, no third-party scripts | 1-2 | CSP header test, web component tests |
+| API and web service | REST conventions, paging limits, no excessive data in responses, method rules, resource-level auth | 2+ | Schemathesis, authz matrix |
+| File handling | Type by content, size limit, malware scan, private storage, pre-signed expiry, EXIF strip | 6 | Integration + unit |
+| Authentication | Argon2id, NIST 800-63B blocklist, no default password, MFA TOTP for Admin, recovery codes, throttling/lockout, enumeration-safe responses | 2 | Unit + integration + load |
+| Session management | 10-min access token with status/version check, rotating refresh with reuse detection, logout all, device list/revoke | 2 | Integration token/session tests |
+| Authorisation | Role + scope + tenant; 404 outside scope; RLS second layer; route coverage | 2+ | Matrix + tenant suite + RLS tests |
+| Self-contained tokens | Signed JWT (short-lived), token version check, alg allow-list, issuer/audience checks | 2 | Unit + integration |
+| OAuth/OIDC | Not used in v1 | — | N/A |
+| Cryptography | Argon2id, SHA-256 for random tokens, encrypted TOTP secrets, keys outside DB/repo, no custom crypto | 2 | Code review, key management note |
+| Secure communication | TLS, HSTS, secure cookies, certificate renewal | 1, 10 | Config + ZAP |
+| Configuration | No debug in prod, error pages without stack trace, default credentials absent, security headers, dependency lock | 1-2 | Config review, startup tests |
+| Data protection | PII minimisation, retention jobs, erasure, log redaction, backups encrypted, no PII in URLs | 2-9 | Data inventory tests, retention tests |
+| Secure coding and architecture | Modular monolith boundaries (Spring Modulith/ArchUnit), thin controllers, DTOs only, no client-only permission checks | 1-2 | ArchUnit tests, review |
+| Security logging and error handling | RFC 9457 Problem Details with `code` + `traceId`, append-only audit, no sensitive data in logs, health endpoints internal | 1-2 | Integration + log-scan test |
+| WebRTC | Not used | — | N/A |
+
+## 3. OWASP API Security Top 10 (2023)
+
+| Risk | Control | Evidence | Phase |
+|---|---|---|---|
+| API1 Broken object level authorisation | Scope + tenant in repository queries; 404 out of scope; matrix test | Authz suite | 2+ |
+| API2 Broken authentication | Token rotation, version checks, lockout, MFA, enumeration-safe reset | Integration | 2 |
+| API3 Broken object property level authorisation | DTOs, no over-posting, dedicated action DTOs | Unit + integration | 2-3 |
+| API4 Unrestricted resource consumption | Paging max 100, body and file size limits, rate limits, job limits (50k rows), timeouts | k6 + config tests | 1-7 |
+| API5 Broken function level authorisation | Per-route role checks + CI route coverage | Matrix | 2+ |
+| API6 Unrestricted access to sensitive business flows | No bulk messaging/automation in v1; import/export restricted + audited + idempotent | Integration | 7 |
+| API7 SSRF | No user-supplied URLs fetched by server; storage keys generated server-side | Review | 6 |
+| API8 Security misconfiguration | Headers, CORS, no debug, pinned images, non-root, private DB | ZAP + config review | 1, 10 |
+| API9 Improper inventory management | OpenAPI is the inventory; `/actuator` internal only; route-to-matrix CI check | Contract tests | 1-2 |
+| API10 Unsafe consumption of third-party APIs | SMTP/push adapters isolated, no third-party analytics SDK; timeouts | Review | 2 |
+
+## 4. OWASP Top 10:2025 (map as understood; confirm final text in Phase 1)
+
+| Risk | Control | Evidence | Phase |
+|---|---|---|---|
+| Broken access control | Tenant + scope + RLS, 404 outside scope, deny by default | Matrix + tenant suite | 2+ |
+| Security misconfiguration | Hardened Nginx, headers, non-root containers, no debug | ZAP + review | 1, 10 |
+| Software supply chain failures | Lockfiles, pinned images, OSV, Trivy, SBOM, licence gate | CI | 1 |
+| Cryptographic failures | TLS, Argon2id, encrypted secrets, hashed tokens | Review + tests | 2 |
+| Injection | Parameterised JPA/native queries, escaped output, CSV formula guard | SAST + tests | 2-7 |
+| Insecure design | Phases, threat model, permission matrix, tests before code | This pack | 0+ |
+| Authentication failures | See ASVS authentication | Integration | 2 |
+| Software and data integrity failures | Append-only audit/history, idempotency, signed builds | Tests | 2-4 |
+| Security logging and alerting failures | Audit log, alerts for failures, backup alerts, log retention ≥ 12 months | Ops + tests | 2, 10 |
+| Mishandling of exceptional conditions | RFC 9457 errors without stack traces, global handler, no fail-open | Integration (no 500s) | 1-2 |
+
+## 5. Mobile security (MASVS working map)
+
+| Area | Control | Phase | Evidence |
+|---|---|---|---|
+| Storage | Encrypted local DB, Keychain/Keystore for tokens, clear cache on logout/revocation | 2-5 | Widget/e2e + code review |
+| Crypto | Only platform crypto via secure storage; no custom crypto; certificate validation default | 2 | Review |
+| Auth | Short-lived access token, refresh rotation, MFA, version gate | 2, 9 | Integration + mobile tests |
+| Network | HTTPS only, no cleartext traffic, certificate pinning considered in Phase 10 | 1 | Manifest/Info.plist + ZAP |
+| Platform interaction | No exported components with data, no world-readable files, screen privacy overlay | 2, 9 | Manifest review, test |
+| Code quality | Obfuscation, release signing, no debuggable release | 1, 12 | Build config |
+| Resilience | Root/jailbreak detection is advisory only; no offline editing; server is the authority | 2 | Review |
+
+## 6. CI gates to add in Phase 1
+
+Formatting and lint (Spotless, Error Prone, ESLint, `tsc`, `flutter analyze`), unit + integration (Testcontainers), architecture (Modulith/ArchUnit), mutation (PIT on permission/pipeline/metric code), API contract (openapi diff, Schemathesis), authorisation route coverage, tenant isolation suite, web component + Playwright, mobile widget/golden, accessibility (axe), licence check, gitleaks, OSV-Scanner, Trivy, SBOM, migration test (empty + upgrade), mobile build on macOS runner.

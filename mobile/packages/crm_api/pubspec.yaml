@@ -1,0 +1,18 @@
+name: crm_api
+version: 0.1.0
+description: Generated Dart client for the CRM OpenAPI contract (contracts/openapi.yaml). Do not edit by hand; regenerate with mobile/tool/generate_api.sh.
+publish_to: none
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+
+dependencies:
+  dio: 5.11.1
+  one_of: 1.5.0
+  one_of_serializer: 1.5.0
+  built_value: 8.13.1
+  built_collection: 5.1.1
+
+dev_dependencies:
+  built_value_generator: 8.13.0
+  build_runner: 2.16.2+1

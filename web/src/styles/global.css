@@ -1,0 +1,217 @@
+@import './generated/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  font-feature-settings: var(--font-feature-settings);
+  font-size: var(--type-md-size);
+  line-height: var(--type-md-line-height);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+}
+
+h1 {
+  font-size: var(--type-xl-size);
+  line-height: var(--type-xl-line-height);
+  font-weight: var(--type-xl-weight);
+  margin: 0 0 var(--spacing-4);
+}
+
+a {
+  color: var(--color-text-link);
+}
+
+:focus-visible {
+  outline: var(--color-focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--color-focus-ring-offset);
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--spacing-4);
+  top: calc(-1 * var(--spacing-10));
+  z-index: 10;
+  padding: var(--spacing-2) var(--spacing-4);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-surface-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.skip-link:focus {
+  top: var(--spacing-2);
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  min-height: var(--size-top-bar-height);
+  padding: 0 var(--spacing-6);
+  background: var(--color-surface-card);
+  border-bottom: 1px solid var(--color-surface-border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.brand-name {
+  font-weight: var(--typography-weights-semibold);
+  font-size: var(--type-lg-size);
+}
+
+.dev-banner {
+  padding: 0 var(--spacing-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-semantic-warning-bg);
+  color: var(--color-semantic-warning-fg);
+  border: 1px solid var(--color-semantic-warning-border);
+  font-size: var(--type-xs-size);
+  font-weight: var(--typography-weights-semibold);
+}
+
+.app-body {
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+}
+
+.app-nav {
+  width: var(--size-sidebar-width);
+  flex-shrink: 0;
+  padding: var(--spacing-4) var(--spacing-2);
+  background: var(--color-surface-card);
+  border-right: 1px solid var(--color-surface-border);
+}
+
+.app-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+}
+
+.nav-link {
+  display: block;
+  padding: var(--spacing-2) var(--spacing-3);
+  min-height: var(--size-control-height-md);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  background: var(--color-neutral-100);
+}
+
+.nav-link.active {
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
+  font-weight: var(--typography-weights-semibold);
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  padding: var(--spacing-6);
+  max-width: var(--size-content-max-width);
+}
+
+.page {
+  max-width: 720px;
+}
+
+.shell-note {
+  margin-top: var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-4);
+  background: var(--color-semantic-info-bg);
+  color: var(--color-semantic-info-fg);
+  border: 1px solid var(--color-semantic-info-border);
+  border-radius: var(--radius-md);
+  font-size: var(--type-sm-size);
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  max-width: 360px;
+}
+
+.form-stack label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  font-size: var(--type-sm-size);
+  font-weight: var(--typography-weights-medium);
+}
+
+.form-stack input {
+  min-height: var(--size-control-height-lg);
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-surface-border-strong);
+  border-radius: var(--radius-md);
+  font: inherit;
+  background: var(--color-surface-card);
+}
+
+.form-stack button {
+  min-height: var(--size-control-height-lg);
+  border: 1px solid var(--color-button-primary-bg);
+  border-radius: var(--radius-md);
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-fg);
+  font: inherit;
+  font-weight: var(--typography-weights-semibold);
+  cursor: pointer;
+}
+
+.form-stack button:disabled {
+  background: var(--color-button-disabled-bg);
+  border-color: var(--color-button-disabled-bg);
+  color: var(--color-button-disabled-fg);
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .app-body {
+    flex-direction: column;
+  }
+
+  .app-nav {
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-surface-border);
+  }
+
+  .app-nav ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .app-main {
+    padding: var(--spacing-4);
+  }
+}

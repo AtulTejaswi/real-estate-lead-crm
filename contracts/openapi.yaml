@@ -1,0 +1,3592 @@
+openapi: 3.1.0
+info:
+  title: Real Estate Lead Management CRM API
+  version: 0.1.0-phase0
+  summary: Phase 0 draft contract for approval
+  description: |
+    Draft API contract written in Phase 0 before code (plan section 6). Base path `/api/v1`.
+    Conventions:
+    - JSON only. DTOs only. All endpoints require sign-in unless marked public (`security: []`), and are tenant-scoped and permission-scoped (see docs/security/permission-matrix.md).
+    - Lists use `page` (0-based) and `size` (max 100) with an allow-list of `sort` fields. Timelines and the audit log use cursor paging.
+    - Errors use RFC 9457 Problem Details with a stable `code` and `traceId`. Status codes used: 400, 401, 403, 404, 409, 412, 422, 429. Out-of-scope records return 404.
+    - Optimistic concurrency: mutable resources carry `version`; updates require `If-Match` (quoted version). Mismatch returns 412 with code `RECORD_CHANGED`.
+    - Creates, bulk actions and import commit require `Idempotency-Key`. A repeated key returns the stored response.
+    - Times are UTC ISO-8601 (`date-time`). Report dates (`from`/`to`) are local dates in the organisation timezone.
+    - Money is `numeric(14,2)` JSON number plus ISO 4217 `currency`.
+    - Web session: 10-minute access token in memory; refresh token in `HttpOnly; Secure; SameSite=Strict` cookie named `refresh_token`; `/auth/refresh` and web `/auth/logout` require header `X-CSRF-Token`. Mobile stores tokens in Keychain/Keystore and sends the refresh token in the request body.
+    - Phase 0 additions beyond plan section 6 (flagged with `x-p0-addition`): saved-view create/update/delete (needed by LEAD-10), property-types CRUD (listed in 4.8), notification mark-read, `/me/deletion-request` (STORE-01). Internal `/actuator/health/*` is not part of this public contract (internal network only).
+  contact:
+    name: Product owner (set with D2)
+servers:
+  - url: /api/v1
+    description: Same origin behind Nginx (TLS)
+tags:
+  - name: Auth
+  - name: Session
+  - name: Users
+  - name: Teams
+  - name: Leads
+  - name: LeadActions
+  - name: FollowUps
+  - name: SiteVisits
+  - name: Properties
+  - name: Attachments
+  - name: Config
+  - name: Settings
+  - name: Imports
+  - name: Exports
+  - name: Reports
+  - name: Notifications
+  - name: SavedViews
+  - name: Audit
+  - name: AppConfig
+  - name: Privacy
+security:
+  - bearerAuth: []
+paths:
+  # ============================== Auth ==============================
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in (AUTH-01)
+      description: Public, rate limited. Same 401 response for unknown organisation slug, unknown email or wrong password. Returns an MFA challenge when MFA is enabled.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: Access token, or MFA challenge
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/mfa/verify:
+    post:
+      tags: [Auth]
+      summary: Complete MFA challenge with TOTP code or recovery code (AUTH-07)
+      operationId: verifyMfa
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MfaVerifyRequest'}
+      responses:
+        '200':
+          description: Access token; refresh cookie set for web clients
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token and issue a new access token (AUTH-01)
+      description: Refresh cookie (web) or refresh token in body (mobile). Token is rotated on each use; reuse revokes the whole session family.
+      operationId: refresh
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeaderOptional'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RefreshRequest'}
+      responses:
+        '200':
+          description: New access token; rotated refresh cookie
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      summary: Request password reset (AUTH-04)
+      description: Always returns 202 with an empty body, for known and unknown accounts.
+      operationId: forgotPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ForgotPasswordRequest'}
+      responses:
+        '202': {$ref: '#/components/responses/Accepted'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Reset password with single-use token (AUTH-04, AUTH-05)
+      operationId: resetPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResetPasswordRequest'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/invitations/accept:
+    post:
+      tags: [Auth]
+      summary: Accept invitation and set password (AUTH-03, AUTH-05)
+      operationId: acceptInvitation
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcceptInvitationRequest'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out of the current session (AUTH-01)
+      description: Revokes the current refresh session and clears the web cookie.
+      operationId: logout
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LogoutRequest'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Sign out of all devices (AUTH-01, AUTH-08)
+      description: Revokes every refresh session and increments the user token version.
+      operationId: logoutAll
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  # ============================== Session (self) ==============================
+  /me:
+    get:
+      tags: [Session]
+      summary: Current user, organisation and permissions
+      operationId: getMe
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MeResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    patch:
+      tags: [Session]
+      summary: Update own name and phone
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateMeRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MeResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /me/password:
+    post:
+      tags: [Session]
+      summary: Change own password (AUTH-05)
+      description: Requires current password; revokes other sessions.
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /me/mfa:
+    post:
+      tags: [Session]
+      summary: Enrol or confirm TOTP MFA (AUTH-07)
+      description: '`begin` returns the otpauth URI and secret. `confirm` verifies a code and returns one-time recovery codes.'
+      operationId: enrolMfa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MfaEnrollRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Enrolment data
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MfaEnrollResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /me/sessions:
+    get:
+      tags: [Session]
+      summary: List own devices and sessions (AUTH-08)
+      operationId: listMySessions
+      responses:
+        '200':
+          description: Own sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SessionResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /me/sessions/{id}:
+    delete:
+      tags: [Session]
+      summary: Revoke one own session (AUTH-08)
+      operationId: revokeMySession
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /me/deletion-request:
+    post:
+      tags: [Session]
+      summary: Request deletion or deactivation of own account (STORE-01, P0 addition)
+      description: Creates a privacy request of type ERASURE for the caller's own account; processed by an Admin.
+      operationId: requestOwnAccountDeletion
+      x-p0-addition: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountDeletionRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '202': {$ref: '#/components/responses/Accepted'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  # ============================== Users and teams ==============================
+  /users:
+    get:
+      tags: [Users]
+      summary: List users (Admin; Manager sees own team) (AUTH-03, AUTH-09)
+      operationId: listUsers
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: teamId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: role
+          in: query
+          schema: {$ref: '#/components/schemas/RoleCode'}
+        - name: status
+          in: query
+          schema: {type: string, enum: [INVITED, ACTIVE, DEACTIVATED]}
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 100}
+      responses:
+        '200':
+          description: Page of users
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Users]
+      summary: Invite a user (AUTH-03, AUTH-09)
+      description: Creates an INVITED user and a single-use expiring activation token. Sends email when SMTP is configured; otherwise returns an activation link (Admin shares it out of band).
+      operationId: inviteUser
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserInviteRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Invited user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: Get a user (Admin; Manager own team; self)
+      operationId: getUser
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: User
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Users]
+      summary: Update user role, team or name (Admin)
+      description: The last active Admin cannot be demoted or deactivated.
+      operationId: updateUser
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated user
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /users/{id}/activate:
+    post:
+      tags: [Users]
+      summary: Activate a deactivated user (Admin)
+      operationId: activateUser
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Activated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /users/{id}/deactivate:
+    post:
+      tags: [Users]
+      summary: Deactivate a user and reassign open work (AUTH-09)
+      description: All open leads and tasks must be reassigned in the same transaction. Last active Admin is rejected with 422. Sessions end on the next request.
+      operationId: deactivateUser
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeactivateUserRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Deactivated user and reassignment summary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /users/{id}/reset-link:
+    post:
+      tags: [Users]
+      summary: Issue a one-time password reset link (AUTH-04)
+      operationId: createResetLink
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Link (returned only when SMTP is not configured; otherwise sent by email)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResetLinkResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /teams:
+    get:
+      tags: [Teams]
+      summary: List teams (Admin; Manager own team)
+      operationId: listTeams
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/TeamResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Teams]
+      summary: Create team (Admin)
+      operationId: createTeam
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created team
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /teams/{id}:
+    patch:
+      tags: [Teams]
+      summary: Rename a team (Admin)
+      operationId: updateTeam
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated team
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TeamResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Teams]
+      summary: Delete an empty team (Admin)
+      operationId: deleteTeam
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  # ============================== Leads ==============================
+  /leads:
+    get:
+      tags: [Leads]
+      summary: List leads in caller scope (LEAD-04)
+      description: Scope filter is applied in SQL. Sort allow-list is in systems design (Phase 3); unknown sort fields return 400.
+      operationId: listLeads
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - $ref: '#/components/parameters/LeadSortParam'
+        - name: q
+          in: query
+          description: Search by name, phone, email or lead number
+          schema: {type: string, maxLength: 100}
+        - name: stageId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: stageCategory
+          in: query
+          schema: {$ref: '#/components/schemas/StageCategory'}
+        - name: sourceId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: location
+          in: query
+          schema: {type: string, maxLength: 200}
+        - name: assignedUserId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: unassigned
+          in: query
+          schema: {type: boolean}
+        - name: priority
+          in: query
+          schema: {$ref: '#/components/schemas/LeadPriority'}
+        - name: tagId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: createdFrom
+          in: query
+          schema: {type: string, format: date-time}
+        - name: createdTo
+          in: query
+          schema: {type: string, format: date-time}
+        - name: hasNextFollowUp
+          in: query
+          description: false returns "No next follow-up" (LEAD-10)
+          schema: {type: boolean}
+        - name: untouchedDays
+          in: query
+          description: No logged contact or activity for N days (LEAD-10)
+          schema: {type: integer, minimum: 1, maximum: 3650}
+        - name: archived
+          in: query
+          description: Include archived leads (default false)
+          schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Page of leads in scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Leads]
+      summary: Create lead (LEAD-01, LEAD-02, LEAD-09, LEAD-12)
+      description: Idempotency-Key is required. Agent-created leads are assigned to the creating agent.
+      operationId: createLead
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created lead
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/duplicate-check:
+    post:
+      tags: [Leads]
+      summary: Check duplicate on normalised phone or email (LEAD-05)
+      description: Reports that a duplicate exists. Details are returned only for in-scope leads; out-of-scope matches return only a count flag.
+      operationId: duplicateCheck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DuplicateCheckRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Duplicate result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DuplicateCheckResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /leads/bulk:
+    post:
+      tags: [Leads]
+      summary: Bulk assign, change stage or tag leads (LEAD-08)
+      description: Each lead is permission-checked and logged. Partial success returns 200 with per-item results.
+      operationId: bulkLeads
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BulkRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Per-lead result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BulkResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}:
+    get:
+      tags: [Leads]
+      summary: Get lead detail (LEAD-01)
+      description: Out-of-scope or other-tenant lead returns 404.
+      operationId: getLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Lead
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Leads]
+      summary: Edit lead fields (LEAD-01, LEAD-02, LEAD-12)
+      description: Requires If-Match. Stage and assignee changes use their own action endpoints.
+      operationId: updateLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated lead
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      tags: [Leads]
+      summary: Permanently delete a lead with a reason (LEAD-03, Admin only)
+      description: Audited. Personal data is erased; audit event remains without deleted personal data.
+      operationId: deleteLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/archive:
+    post:
+      tags: [Leads]
+      summary: Archive a lead (LEAD-03)
+      operationId: archiveLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Archived lead
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+  /leads/{id}/restore:
+    post:
+      tags: [Leads]
+      summary: Restore an archived lead (LEAD-03)
+      operationId: restoreLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Restored lead
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+  /leads/{id}/assign:
+    post:
+      tags: [LeadActions]
+      summary: Assign or reassign a lead (LEAD-09)
+      description: Admin any active user; Manager within team or unassigned. Writes assignment history and timeline.
+      operationId: assignLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssignLeadRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated lead
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/stage:
+    post:
+      tags: [LeadActions]
+      summary: Move lead to another stage (PIPE-04, PIPE-05, PIPE-06)
+      description: Lost requires a reason when configured. Reopening WON/LOST requires Manager/Admin and a reason.
+      operationId: changeLeadStage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StageChangeRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated lead
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/notes:
+    post:
+      tags: [LeadActions]
+      summary: Add a note or correct an earlier note (ACT-01, ACT-02)
+      operationId: addLeadNote
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoteRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created timeline entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/contacts:
+    post:
+      tags: [LeadActions]
+      summary: Log a call, WhatsApp, meeting or email outcome (LEAD-11, ACT-01)
+      operationId: logLeadContact
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContactLogRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created timeline entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/activities:
+    get:
+      tags: [LeadActions]
+      summary: Lead timeline, cursor paged (ACT-01)
+      operationId: listLeadActivities
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Timeline page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActivityPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /leads/{id}/merge:
+    post:
+      tags: [Leads]
+      summary: Merge a confirmed duplicate into a survivor (LEAD-13, Admin/Manager)
+      description: Field-by-field choice. History from both leads is kept; action audited.
+      operationId: mergeLead
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MergeLeadRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Surviving lead
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/properties:
+    put:
+      tags: [Leads]
+      summary: Replace the lead's interested properties (PROP-02, Admin/Manager)
+      operationId: putLeadProperties
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadPropertiesPutRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated lead
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  # ============================== Follow-ups ==============================
+  /follow-ups:
+    get:
+      tags: [FollowUps]
+      summary: List follow-up tasks (TASK-02)
+      description: '`view` today, overdue and upcoming are computed in the organisation timezone.'
+      operationId: listFollowUps
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: view
+          in: query
+          schema: {type: string, enum: [overdue, today, upcoming, all], default: all}
+        - name: leadId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: assigneeId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/TaskStatus'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Page of tasks in scope
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [FollowUps]
+      summary: Create follow-up task (TASK-01)
+      description: A past due time requires confirmPastDue=true, else 422.
+      operationId: createFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created task
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /follow-ups/{id}:
+    get:
+      tags: [FollowUps]
+      summary: Get follow-up task
+      operationId: getFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Task
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [FollowUps]
+      summary: Edit task notes, type or assignee
+      operationId: updateFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated task
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /follow-ups/{id}/reschedule:
+    post:
+      tags: [FollowUps]
+      summary: Reschedule a task (TASK-03)
+      operationId: rescheduleFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpRescheduleRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Rescheduled task
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /follow-ups/{id}/complete:
+    post:
+      tags: [FollowUps]
+      summary: Complete a task with outcome; optionally schedule the next (TASK-03, TASK-04)
+      operationId: completeFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpCompleteRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Completed task; nextTask is set when scheduleNext was given
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpCompleteResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /follow-ups/{id}/cancel:
+    post:
+      tags: [FollowUps]
+      summary: Cancel a task with a reason (TASK-03)
+      operationId: cancelFollowUp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpCancelRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Cancelled task
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUpResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  # ============================== Site visits ==============================
+  /site-visits:
+    get:
+      tags: [SiteVisits]
+      summary: List site visits in scope
+      operationId: listSiteVisits
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: leadId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: propertyId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: agentId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/VisitStatus'}
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Page of visits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteVisitPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [SiteVisits]
+      summary: Schedule a site visit (VISIT-01)
+      description: Agent overlap returns 422 with code AGENT_TIME_OVERLAP unless confirmOverlap=true.
+      operationId: createSiteVisit
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SiteVisitCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created visit
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteVisitResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /site-visits/{id}:
+    get:
+      tags: [SiteVisits]
+      summary: Get site visit
+      operationId: getSiteVisit
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Visit
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteVisitResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [SiteVisits]
+      summary: Edit site visit
+      operationId: updateSiteVisit
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SiteVisitUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated visit
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteVisitResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /site-visits/{id}/outcome:
+    post:
+      tags: [SiteVisits]
+      summary: Record visit outcome (VISIT-02)
+      description: Outcome appears in the lead timeline and in reports.
+      operationId: recordVisitOutcome
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SiteVisitOutcomeRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Visit with outcome
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SiteVisitResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  # ============================== Properties ==============================
+  /properties:
+    get:
+      tags: [Properties]
+      summary: List properties (PROP-01)
+      operationId: listProperties
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: q
+          in: query
+          schema: {type: string, maxLength: 100}
+        - name: propertyTypeId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/PropertyStatus'}
+        - name: includeArchived
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Page of properties
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PropertyPage'}
+    post:
+      tags: [Properties]
+      summary: Create property (PROP-01, Admin/Manager)
+      operationId: createProperty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PropertyRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created property
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PropertyResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /properties/{id}:
+    get:
+      tags: [Properties]
+      summary: Get property with linked leads (PROP-02)
+      operationId: getProperty
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Property
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PropertyResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Properties]
+      summary: Edit property (Admin/Manager)
+      operationId: updateProperty
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PropertyRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated property
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PropertyResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+    delete:
+      tags: [Properties]
+      summary: Archive property (Admin/Manager)
+      operationId: archiveProperty
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+  # ============================== Attachments ==============================
+  /attachments:
+    post:
+      tags: [Attachments]
+      summary: Upload an attachment (FILE-01)
+      description: Type checked by content, size limited (default 20 MB), scanned by ClamAV before download is allowed. Image location metadata removed.
+      operationId: uploadAttachment
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/AttachmentCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Stored attachment (scan may be PENDING)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AttachmentResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413':
+          description: File too large
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /attachments/{id}/download-url:
+    get:
+      tags: [Attachments]
+      summary: Get a short-lived download URL (FILE-02)
+      operationId: getAttachmentDownloadUrl
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Pre-signed URL (expires in 15 minutes or less)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DownloadUrlResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: Not ready (scan pending or infected) or deleted
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /attachments/{id}:
+    delete:
+      tags: [Attachments]
+      summary: Delete an attachment
+      operationId: deleteAttachment
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  # ============================== Config lists ==============================
+  /stages:
+    get:
+      tags: [Config]
+      summary: List pipeline stages (PIPE-01)
+      operationId: listStages
+      parameters:
+        - name: includeDisabled
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Stages in order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StageResponse'}
+    post:
+      tags: [Config]
+      summary: Add a stage (PIPE-02, Admin)
+      operationId: createStage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StageRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created stage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StageResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /stages/order:
+    put:
+      tags: [Config]
+      summary: Reorder stages (PIPE-02, Admin)
+      operationId: reorderStages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StageOrderRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Stages in new order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StageResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /stages/{id}:
+    patch:
+      tags: [Config]
+      summary: Rename, enable, disable a stage or change its flags (PIPE-02, PIPE-05)
+      description: Disabling a stage that holds leads requires moveLeadsToStageId; otherwise 409.
+      operationId: updateStage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StageUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated stage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StageResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+    delete:
+      tags: [Config]
+      summary: Delete an empty stage (PIPE-02, Admin)
+      operationId: deleteStage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /sources:
+    get:
+      tags: [Config]
+      summary: List lead sources
+      operationId: listSources
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Sources
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NamedItemResponse'}
+    post:
+      tags: [Config]
+      summary: Add a lead source (Admin)
+      operationId: createSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created source
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /sources/{id}:
+    patch:
+      tags: [Config]
+      summary: Rename or disable a lead source (Admin)
+      operationId: updateSource
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated source
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Config]
+      summary: Delete an unused source (Admin)
+      operationId: deleteSource
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /lost-reasons:
+    get:
+      tags: [Config]
+      summary: List lost reasons (PIPE-05)
+      operationId: listLostReasons
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Lost reasons
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NamedItemResponse'}
+    post:
+      tags: [Config]
+      summary: Add a lost reason (Admin)
+      operationId: createLostReason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created reason
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /lost-reasons/{id}:
+    patch:
+      tags: [Config]
+      summary: Rename or disable a lost reason (Admin)
+      operationId: updateLostReason
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated reason
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Config]
+      summary: Delete an unused lost reason (Admin)
+      operationId: deleteLostReason
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /tags:
+    get:
+      tags: [Config]
+      summary: List tags (LEAD-02)
+      operationId: listTags
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Tags
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NamedItemResponse'}
+    post:
+      tags: [Config]
+      summary: Add a tag (Admin)
+      operationId: createTag
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created tag
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /tags/{id}:
+    patch:
+      tags: [Config]
+      summary: Rename or disable a tag (Admin)
+      operationId: updateTag
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated tag
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Config]
+      summary: Delete an unused tag (Admin)
+      operationId: deleteTag
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /property-types:
+    get:
+      tags: [Config]
+      summary: List property types (SET-03, P0 addition)
+      operationId: listPropertyTypes
+      x-p0-addition: true
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Property types
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/NamedItemResponse'}
+    post:
+      tags: [Config]
+      summary: Add a property type (Admin, P0 addition)
+      operationId: createPropertyType
+      x-p0-addition: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created property type
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /property-types/{id}:
+    patch:
+      tags: [Config]
+      summary: Rename or disable a property type (Admin, P0 addition)
+      operationId: updatePropertyType
+      x-p0-addition: true
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NamedItemRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated property type
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NamedItemResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [Config]
+      summary: Delete an unused property type (Admin, P0 addition)
+      operationId: deletePropertyType
+      x-p0-addition: true
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  # ============================== Settings ==============================
+  /settings:
+    get:
+      tags: [Settings]
+      summary: Get organisation settings (Admin)
+      operationId: getSettings
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Settings
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SettingsResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    patch:
+      tags: [Settings]
+      summary: Update organisation settings (Admin, SET-01..SET-04)
+      operationId: updateSettings
+      parameters:
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SettingsPatchRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated settings
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SettingsResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  # ============================== Imports ==============================
+  /imports:
+    post:
+      tags: [Imports]
+      summary: Upload a CSV for import (LEAD-06, Admin)
+      description: 'Max 50,000 rows and 10 MB. Returns a job in UPLOADED state. Next steps: mapping, validate, commit.'
+      operationId: createImport
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Import job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportJobResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413':
+          description: File too large
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /imports/{id}:
+    get:
+      tags: [Imports]
+      summary: Get import job status and result (LEAD-06)
+      operationId: getImport
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Import job
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportJobResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /imports/{id}/mapping:
+    post:
+      tags: [Imports]
+      summary: Set CSV column to lead field mapping (LEAD-06)
+      operationId: setImportMapping
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportMappingRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Import job in MAPPED state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportJobResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /imports/{id}/validate:
+    post:
+      tags: [Imports]
+      summary: Validate rows and preview duplicates and errors (LEAD-06)
+      operationId: validateImport
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Validation summary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportValidateResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /imports/{id}/commit:
+    post:
+      tags: [Imports]
+      summary: Commit import as a background job (LEAD-06)
+      description: Runs in background; bad rows do not corrupt good ones. Poll GET /imports/{id}.
+      operationId: commitImport
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportCommitRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '202':
+          description: Import accepted for processing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ImportJobResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  # ============================== Exports ==============================
+  /exports:
+    post:
+      tags: [Exports]
+      summary: Start a filtered CSV export (LEAD-07, Admin or Manager with lead.export)
+      operationId: createExport
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExportCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '202':
+          description: Export job queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExportJobResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /exports/{id}:
+    get:
+      tags: [Exports]
+      summary: Get export job and download link (LEAD-07)
+      operationId: getExport
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Export job; downloadUrl present while COMPLETED and not expired
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExportJobResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  # ============================== Reports ==============================
+  /reports/dashboard:
+    get:
+      tags: [Reports]
+      summary: Dashboard figures in viewer scope (REP-01..REP-09)
+      description: Each figure equals the matching drill-down list total (REP-10). Archived leads excluded unless stated. Period dates use the organisation timezone.
+      operationId: getDashboard
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Dashboard
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DashboardResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /reports/by-source:
+    get:
+      tags: [Reports]
+      summary: Leads and conversions by source (REP-10)
+      operationId: reportBySource
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: By source
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceReportResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /reports/by-stage:
+    get:
+      tags: [Reports]
+      summary: Current leads by stage and category (REP-10)
+      operationId: reportByStage
+      parameters: []
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: By stage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StageReportResponse'}
+  /reports/trend:
+    get:
+      tags: [Reports]
+      summary: Monthly lead, conversion and lost trend (REP-10)
+      operationId: reportTrend
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Trend points
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrendResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /reports/conversion:
+    get:
+      tags: [Reports]
+      summary: Cohort conversion rate (REP-07)
+      description: Of leads created in each period, share now WON.
+      operationId: reportConversion
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Conversion cohorts
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConversionResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /reports/agents:
+    get:
+      tags: [Reports]
+      summary: Agent performance (REP-10, Admin and Manager)
+      operationId: reportAgents
+      parameters:
+        - $ref: '#/components/parameters/ReportFrom'
+        - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Agent rows
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentReportResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  # ============================== Notifications ==============================
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List own in-app notifications (TASK-05)
+      operationId: listNotifications
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: unreadOnly
+          in: query
+          schema: {type: boolean, default: false}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Page of notifications
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      summary: Mark own notification as read (P0 addition)
+      operationId: markNotificationRead
+      x-p0-addition: true
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  # ============================== Saved views ==============================
+  /saved-views:
+    get:
+      tags: [SavedViews]
+      summary: List own saved views (LEAD-10)
+      operationId: listSavedViews
+      parameters:
+        - name: resource
+          in: query
+          schema: {$ref: '#/components/schemas/SavedViewResource'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Own saved views
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/SavedViewResponse'}
+    post:
+      tags: [SavedViews]
+      summary: Create own saved view (LEAD-10, P0 addition)
+      operationId: createSavedView
+      x-p0-addition: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SavedViewRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created view
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedViewResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /saved-views/{id}:
+    patch:
+      tags: [SavedViews]
+      summary: Update own saved view (P0 addition)
+      operationId: updateSavedView
+      x-p0-addition: true
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SavedViewRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated view
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedViewResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      tags: [SavedViews]
+      summary: Delete own saved view (P0 addition)
+      operationId: deleteSavedView
+      x-p0-addition: true
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '204': {$ref: '#/components/responses/NoContent'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  # ============================== Audit ==============================
+  /audit-events:
+    get:
+      tags: [Audit]
+      summary: Audit log, cursor paged (ACT-03, Admin only)
+      operationId: listAuditEvents
+      parameters:
+        - $ref: '#/components/parameters/CursorParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: action
+          in: query
+          schema: {type: string, maxLength: 100}
+        - name: actorUserId
+          in: query
+          schema: {type: string, format: uuid}
+        - name: entityType
+          in: query
+          schema: {type: string, maxLength: 50}
+        - name: from
+          in: query
+          schema: {type: string, format: date-time}
+        - name: to
+          in: query
+          schema: {type: string, format: date-time}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Audit page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditEventPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  # ============================== App config ==============================
+  /app-config:
+    get:
+      tags: [AppConfig]
+      summary: Version gate and support details (SET-07, SET-08)
+      description: Public. No PII. Mobile and web check this at startup to enforce the minimum supported version.
+      operationId: getAppConfig
+      security: []
+      parameters:
+        - name: platform
+          in: query
+          required: true
+          schema: {type: string, enum: [ANDROID, IOS, WEB]}
+        - name: version
+          in: query
+          description: Current client version
+          schema: {type: string, maxLength: 32}
+      responses:
+        '200':
+          description: App config
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppConfigResponse'}
+  # ============================== Privacy requests ==============================
+  /privacy-requests:
+    get:
+      tags: [Privacy]
+      summary: List privacy requests (SET-05, Admin only)
+      operationId: listPrivacyRequests
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/PrivacyRequestStatus'}
+        - name: type
+          in: query
+          schema: {$ref: '#/components/schemas/PrivacyRequestType'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Page of requests
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyRequestPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Privacy]
+      summary: Create privacy request (Admin)
+      operationId: createPrivacyRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyRequestCreateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '201':
+          description: Created request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyRequestResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /privacy-requests/{id}:
+    get:
+      tags: [Privacy]
+      summary: Get privacy request (Admin)
+      operationId: getPrivacyRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyRequestResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Privacy]
+      summary: Update status or outcome of privacy request (Admin)
+      operationId: updatePrivacyRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IfMatchHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyRequestUpdateRequest'}
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Updated request
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyRequestResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+# ============================== Components ==============================
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 10-minute signed access token. User status, organisation status, token version and role are checked on each request.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: HttpOnly; Secure; SameSite=Strict rotating refresh cookie (web).
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: CSRF token bound to the refresh session (web).
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PageParam:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 0, default: 0}
+    SizeParam:
+      name: size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    CursorParam:
+      name: cursor
+      in: query
+      schema: {type: string, maxLength: 200}
+    LimitParam:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    LeadSortParam:
+      name: sort
+      in: query
+      description: 'Allow-list: createdAt, updatedAt, nextFollowUpAt, name, leadNumber, priority, stage. Format: field[,asc|desc].'
+      schema: {type: string, maxLength: 64, default: 'createdAt,desc'}
+    IfMatchHeader:
+      name: If-Match
+      in: header
+      required: true
+      description: Current resource version as a quoted integer, e.g. "3" from the ETag or `version`.
+      schema: {type: string, pattern: '^"[0-9]+"$'}
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated unique key (UUID). A repeated key returns the stored response.
+      schema: {type: string, minLength: 16, maxLength: 80}
+    CsrfHeaderOptional:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: Required for cookie-based (web) refresh.
+      schema: {type: string}
+    ReportFrom:
+      name: from
+      in: query
+      description: First day of period (inclusive), local date in organisation timezone. Defaults to first day of current month.
+      schema: {type: string, format: date}
+    ReportTo:
+      name: to
+      in: query
+      description: Last day of period (inclusive), local date in organisation timezone. Defaults to today.
+      schema: {type: string, format: date}
+  headers:
+    ETag:
+      description: Current version as a quoted integer, e.g. "3". Send it back in If-Match.
+      schema: {type: string}
+  responses:
+    NoContent:
+      description: Success, no body
+    Accepted:
+      description: Accepted
+    BadRequest:
+      description: Malformed request or invalid parameter
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unauthorized:
+      description: Missing, expired or revoked authentication, or generic sign-in failure
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: Authenticated but the action is not permitted for this role or scope
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: Not found, or exists outside the caller scope (existence not revealed)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: State conflict (duplicate name, last admin, stage still holds leads, invalid state transition)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    PreconditionFailed:
+      description: Record changed since it was read (If-Match mismatch). Code RECORD_CHANGED
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    UnprocessableEntity:
+      description: Business validation failed. Code VALIDATION_FAILED with field errors, or a specific business code (e.g. LOST_REASON_REQUIRED, REOPEN_REASON_REQUIRED, CONFIRM_PAST_DUE, AGENT_TIME_OVERLAP)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/ValidationProblem'}
+    TooManyRequests:
+      description: Rate limit or temporary lockout. Code RATE_LIMITED or AUTH_LOCKED with Retry-After
+      headers:
+        Retry-After:
+          schema: {type: integer}
+          description: Seconds to wait
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details with stable code and traceId. No stack traces.
+      required: [type, title, status, code, traceId]
+      properties:
+        type: {type: string, format: uri, default: 'about:blank'}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code:
+          type: string
+          description: Stable machine code, e.g. UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, RECORD_CHANGED, CONFLICT, VALIDATION_FAILED, LOST_REASON_REQUIRED, REOPEN_REASON_REQUIRED, CONFIRM_PAST_DUE, AGENT_TIME_OVERLAP, RATE_LIMITED, AUTH_LOCKED
+        traceId: {type: string}
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items: {$ref: '#/components/schemas/FieldError'}
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field: {type: string}
+        code: {type: string}
+        message: {type: string}
+    UserRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    PageMeta:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+        totalElements: {type: integer, format: int64, minimum: 0}
+        totalPages: {type: integer, minimum: 0}
+    OrganizationRef:
+      type: object
+      required: [id, name, slug, timezone, currency]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        slug: {type: string}
+        timezone: {type: string, examples: [Asia/Kolkata]}
+        currency: {type: string, pattern: '^[A-Z]{3}$', examples: [INR]}
+    RoleCode:
+      type: string
+      enum: [ADMIN, MANAGER, AGENT]
+    # ---------------- Auth ----------------
+    LoginRequest:
+      type: object
+      required: [organizationSlug, email, password]
+      properties:
+        organizationSlug: {type: string, minLength: 2, maxLength: 64}
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, minLength: 1, maxLength: 1024, writeOnly: true}
+    LoginResponse:
+      oneOf:
+        - $ref: '#/components/schemas/MfaRequiredResponse'
+        - $ref: '#/components/schemas/TokenResponse'
+      discriminator:
+        propertyName: mfaRequired
+        mapping:
+          'true': '#/components/schemas/MfaRequiredResponse'
+          'false': '#/components/schemas/TokenResponse'
+    MfaRequiredResponse:
+      type: object
+      required: [mfaRequired, mfaToken, expiresAt]
+      properties:
+        mfaRequired: {type: boolean, const: true}
+        mfaToken: {type: string, description: Short-lived challenge token}
+        expiresAt: {type: string, format: date-time}
+    TokenResponse:
+      type: object
+      required: [mfaRequired, accessToken, tokenType, expiresIn, user]
+      properties:
+        mfaRequired: {type: boolean, const: false}
+        accessToken: {type: string}
+        tokenType: {type: string, const: Bearer}
+        expiresIn: {type: integer, description: Seconds; 600}
+        refreshToken:
+          type: string
+          description: Returned for mobile clients only. Web uses the HttpOnly cookie.
+        user: {$ref: '#/components/schemas/MeResponse'}
+    MfaVerifyRequest:
+      type: object
+      required: [mfaToken]
+      properties:
+        mfaToken: {type: string}
+        code: {type: string, pattern: '^[0-9]{6}$'}
+        recoveryCode: {type: string}
+      oneOf:
+        - required: [code]
+        - required: [recoveryCode]
+    RefreshRequest:
+      type: object
+      description: Mobile sends refreshToken. Web sends no body and uses the cookie plus X-CSRF-Token.
+      properties:
+        refreshToken: {type: string}
+    LogoutRequest:
+      type: object
+      properties:
+        refreshToken: {type: string, description: Mobile; optional for web cookie logout}
+    ForgotPasswordRequest:
+      type: object
+      required: [organizationSlug, email]
+      properties:
+        organizationSlug: {type: string, maxLength: 64}
+        email: {type: string, format: email, maxLength: 254}
+    ResetPasswordRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token: {type: string}
+        newPassword: {type: string, minLength: 1, maxLength: 1024, writeOnly: true}
+    AcceptInvitationRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token: {type: string}
+        newPassword: {type: string, minLength: 1, maxLength: 1024, writeOnly: true}
+    AccountDeletionRequest:
+      type: object
+      properties:
+        reason: {type: string, maxLength: 500}
+    # ---------------- Session ----------------
+    MeResponse:
+      type: object
+      required: [id, email, name, role, organization, mfaEnabled, mfaRequired, permissions]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        name: {type: string}
+        phone: {type: [string, 'null']}
+        role: {$ref: '#/components/schemas/RoleCode'}
+        teamId: {type: [string, 'null'], format: uuid}
+        teamName: {type: [string, 'null']}
+        organization: {$ref: '#/components/schemas/OrganizationRef'}
+        mfaEnabled: {type: boolean}
+        mfaRequired: {type: boolean}
+        permissions:
+          type: array
+          items: {type: string}
+          description: Permission codes held by the caller (see permission matrix)
+    UpdateMeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        phone: {type: string, maxLength: 32}
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: {type: string, writeOnly: true}
+        newPassword: {type: string, writeOnly: true}
+    MfaEnrollRequest:
+      type: object
+      required: [action, currentPassword]
+      properties:
+        action: {type: string, enum: [begin, confirm]}
+        currentPassword: {type: string, writeOnly: true}
+        code: {type: string, pattern: '^[0-9]{6}$', description: Required when action=confirm}
+    MfaEnrollResponse:
+      type: object
+      properties:
+        status: {type: string, enum: [PENDING, ACTIVE]}
+        otpAuthUri: {type: string, description: Present when action=begin}
+        secret: {type: string, description: Present when action=begin; shown once}
+        recoveryCodes:
+          type: array
+          items: {type: string}
+          description: Present when action=confirm; shown once
+    SessionResponse:
+      type: object
+      required: [id, createdAt, expiresAt, current]
+      properties:
+        id: {type: string, format: uuid}
+        deviceName: {type: [string, 'null']}
+        userAgent: {type: [string, 'null']}
+        ip: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        lastUsedAt: {type: [string, 'null'], format: date-time}
+        expiresAt: {type: string, format: date-time}
+        current: {type: boolean}
+    # ---------------- Users and teams ----------------
+    UserInviteRequest:
+      type: object
+      required: [email, name, role]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        name: {type: string, minLength: 1, maxLength: 200}
+        role: {$ref: '#/components/schemas/RoleCode'}
+        teamId: {type: [string, 'null'], format: uuid}
+    UserUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        role: {$ref: '#/components/schemas/RoleCode'}
+        teamId: {type: [string, 'null'], format: uuid}
+    UserResponse:
+      type: object
+      required: [id, email, name, role, status, mfaEnabled, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        name: {type: string}
+        phone: {type: [string, 'null']}
+        role: {$ref: '#/components/schemas/RoleCode'}
+        teamId: {type: [string, 'null'], format: uuid}
+        teamName: {type: [string, 'null']}
+        status: {type: string, enum: [INVITED, ACTIVE, DEACTIVATED]}
+        mfaEnabled: {type: boolean}
+        lastLoginAt: {type: [string, 'null'], format: date-time}
+        activationLink: {type: [string, 'null'], description: Returned once on invite only when SMTP is not configured}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    DeactivateUserRequest:
+      type: object
+      required: [reassignToUserId]
+      properties:
+        reassignToUserId: {type: [string, 'null'], format: uuid, description: Required when the user has open leads or tasks; must be an active user in the same organisation}
+        reason: {type: string, maxLength: 500}
+    ResetLinkResponse:
+      type: object
+      properties:
+        expiresAt: {type: string, format: date-time}
+        resetLink: {type: [string, 'null'], description: Only when SMTP is not configured}
+    UserPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/UserResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    TeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+    TeamResponse:
+      type: object
+      required: [id, name, memberCount]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        memberCount: {type: integer, minimum: 0}
+        active: {type: boolean}
+    # ---------------- Leads ----------------
+    LeadPriority:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, URGENT]
+    StageCategory:
+      type: string
+      enum: [OPEN, WON, LOST]
+    ConsentStatus:
+      type: string
+      enum: [UNKNOWN, CONSENTED, REFUSED, WITHDRAWN]
+    LeadPurpose:
+      type: string
+      enum: [BUY, RENT, INVEST]
+    TagRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    StageRef:
+      type: object
+      required: [id, name, category]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        category: {$ref: '#/components/schemas/StageCategory'}
+    SourceRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    LeadCreateRequest:
+      type: object
+      required: [name, phone, sourceId]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        phone: {type: string, minLength: 6, maxLength: 32, description: Any format; server normalises to E.164 and keeps the raw text}
+        alternatePhone: {type: string, maxLength: 32}
+        email: {type: string, format: email, maxLength: 254}
+        location: {type: string, maxLength: 300}
+        propertyTypeId: {type: string, format: uuid}
+        budgetMin: {type: number, minimum: 0, multipleOf: 0.01}
+        budgetMax: {type: number, minimum: 0, multipleOf: 0.01}
+        priority: {$ref: '#/components/schemas/LeadPriority'}
+        notes: {type: string, maxLength: 20000}
+        requirementBhk: {type: string, maxLength: 50}
+        requirementArea: {type: number, exclusiveMinimum: 0}
+        purpose: {$ref: '#/components/schemas/LeadPurpose'}
+        possessionTimeline: {type: string, maxLength: 100}
+        tagIds:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+        consentStatus: {$ref: '#/components/schemas/ConsentStatus'}
+        doNotContact: {type: boolean, default: false}
+        sourceId: {type: string, format: uuid}
+        stageId: {type: string, format: uuid, description: Defaults to the first OPEN stage; WON/LOST stages are not allowed on create}
+        assignedUserId: {type: string, format: uuid, description: Admin/Manager only; ignored for agents (assigned to self)}
+    LeadUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        phone: {type: string, minLength: 6, maxLength: 32}
+        alternatePhone: {type: [string, 'null'], maxLength: 32}
+        email: {type: [string, 'null'], format: email, maxLength: 254}
+        location: {type: [string, 'null'], maxLength: 300}
+        propertyTypeId: {type: [string, 'null'], format: uuid}
+        budgetMin: {type: [number, 'null'], minimum: 0}
+        budgetMax: {type: [number, 'null'], minimum: 0}
+        priority: {$ref: '#/components/schemas/LeadPriority'}
+        notes: {type: [string, 'null'], maxLength: 20000}
+        requirementBhk: {type: [string, 'null'], maxLength: 50}
+        requirementArea: {type: [number, 'null'], exclusiveMinimum: 0}
+        purpose: {oneOf: [{$ref: '#/components/schemas/LeadPurpose'}, {type: 'null'}]}
+        possessionTimeline: {type: [string, 'null'], maxLength: 100}
+        tagIds:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+        consentStatus: {$ref: '#/components/schemas/ConsentStatus'}
+        doNotContact: {type: boolean}
+        sourceId: {type: string, format: uuid}
+    LeadResponse:
+      type: object
+      required: [id, leadNumber, name, phone, stage, priority, consentStatus, doNotContact, tags, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        leadNumber: {type: string, examples: [L-000123]}
+        name: {type: string}
+        phone: {type: string, description: E.164}
+        phoneRaw: {type: string}
+        alternatePhone: {type: [string, 'null']}
+        email: {type: [string, 'null']}
+        location: {type: [string, 'null']}
+        propertyTypeId: {type: [string, 'null'], format: uuid}
+        budgetMin: {type: [number, 'null']}
+        budgetMax: {type: [number, 'null']}
+        currency: {type: string}
+        source: {oneOf: [{$ref: '#/components/schemas/SourceRef'}, {type: 'null'}]}
+        stage: {$ref: '#/components/schemas/StageRef'}
+        assignedUser: {oneOf: [{$ref: '#/components/schemas/UserRef'}, {type: 'null'}]}
+        priority: {$ref: '#/components/schemas/LeadPriority'}
+        notes: {type: [string, 'null']}
+        requirementBhk: {type: [string, 'null']}
+        requirementArea: {type: [number, 'null']}
+        purpose: {oneOf: [{$ref: '#/components/schemas/LeadPurpose'}, {type: 'null'}]}
+        possessionTimeline: {type: [string, 'null']}
+        consentStatus: {$ref: '#/components/schemas/ConsentStatus'}
+        consentRecordedAt: {type: [string, 'null'], format: date-time}
+        doNotContact: {type: boolean}
+        lostReasonId: {type: [string, 'null'], format: uuid}
+        lostReasonNote: {type: [string, 'null']}
+        convertedAt: {type: [string, 'null'], format: date-time}
+        lostAt: {type: [string, 'null'], format: date-time}
+        nextFollowUpAt: {type: [string, 'null'], format: date-time}
+        archivedAt: {type: [string, 'null'], format: date-time}
+        tags:
+          type: array
+          items: {$ref: '#/components/schemas/TagRef'}
+        interestedPropertyIds:
+          type: array
+          items: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    LeadListItem:
+      type: object
+      required: [id, leadNumber, name, phone, stage, priority, doNotContact, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        leadNumber: {type: string}
+        name: {type: string}
+        phone: {type: string}
+        email: {type: [string, 'null']}
+        stage: {$ref: '#/components/schemas/StageRef'}
+        source: {oneOf: [{$ref: '#/components/schemas/SourceRef'}, {type: 'null'}]}
+        assignedUser: {oneOf: [{$ref: '#/components/schemas/UserRef'}, {type: 'null'}]}
+        priority: {$ref: '#/components/schemas/LeadPriority'}
+        nextFollowUpAt: {type: [string, 'null'], format: date-time}
+        doNotContact: {type: boolean}
+        archivedAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    LeadPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/LeadListItem'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    DuplicateCheckRequest:
+      type: object
+      properties:
+        phone: {type: string, maxLength: 32}
+        email: {type: string, format: email, maxLength: 254}
+        excludeLeadId: {type: string, format: uuid}
+      anyOf:
+        - required: [phone]
+        - required: [email]
+    DuplicateCheckResponse:
+      type: object
+      required: [duplicateExists]
+      properties:
+        duplicateExists: {type: boolean}
+        matches:
+          type: array
+          description: In-scope matches only. Out-of-scope duplicates only set duplicateExists and outOfScopeCount.
+          items:
+            type: object
+            properties:
+              leadId: {type: string, format: uuid}
+              leadNumber: {type: string}
+              name: {type: string}
+              matchedOn: {type: string, enum: [PHONE, EMAIL]}
+              assignedUserName: {type: [string, 'null']}
+        outOfScopeCount: {type: integer, minimum: 0, default: 0}
+    BulkAction:
+      type: string
+      enum: [ASSIGN, CHANGE_STAGE, ADD_TAGS, REMOVE_TAGS]
+    BulkRequest:
+      type: object
+      required: [action, leadIds]
+      properties:
+        action: {$ref: '#/components/schemas/BulkAction'}
+        leadIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: {type: string, format: uuid}
+        assigneeId: {type: [string, 'null'], format: uuid, description: ASSIGN}
+        stageId: {type: string, format: uuid, description: CHANGE_STAGE}
+        tagIds:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+        lostReasonId: {type: string, format: uuid}
+        reason: {type: string, maxLength: 500}
+    BulkItemResult:
+      type: object
+      required: [leadId, status]
+      properties:
+        leadId: {type: string, format: uuid}
+        status: {type: string, enum: [OK, DENIED, NOT_FOUND, INVALID]}
+        code: {type: [string, 'null']}
+        message: {type: [string, 'null']}
+    BulkResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/BulkItemResult'}
+        succeeded: {type: integer}
+        failed: {type: integer}
+    AssignLeadRequest:
+      type: object
+      required: [assigneeId]
+      properties:
+        assigneeId: {type: [string, 'null'], format: uuid, description: null unassigns}
+        reason: {type: string, maxLength: 500}
+    StageChangeRequest:
+      type: object
+      required: [stageId]
+      properties:
+        stageId: {type: string, format: uuid}
+        reason: {type: string, maxLength: 500, description: Required to reopen a WON/LOST lead, and recorded otherwise}
+        lostReasonId: {type: string, format: uuid, description: Required when moving to LOST and the stage requires a reason}
+        lostReasonNote: {type: string, maxLength: 500}
+    NoteRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 20000}
+        correctsActivityId: {type: string, format: uuid, description: Adds a correction entry; earlier version is kept}
+    ContactLogRequest:
+      type: object
+      required: [channel, outcome]
+      properties:
+        channel: {type: string, enum: [CALL, WHATSAPP, MEETING, EMAIL]}
+        outcome: {type: string, minLength: 1, maxLength: 100}
+        note: {type: string, maxLength: 5000}
+        occurredAt: {type: string, format: date-time, description: Defaults to now; cannot be in the future}
+    ActivityResponse:
+      type: object
+      required: [id, type, occurredAt, summary]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [CREATED, ASSIGNED, CONTACT_LOGGED, NOTE, NOTE_CORRECTED, STAGE_CHANGED, FOLLOW_UP_CREATED, FOLLOW_UP_COMPLETED, FOLLOW_UP_RESCHEDULED, FOLLOW_UP_CANCELLED, VISIT_SCHEDULED, VISIT_OUTCOME, ATTACHMENT_ADDED, CONSENT_CHANGED, DUPLICATE_MERGED, REOPENED, ARCHIVED, RESTORED]}
+        actor: {oneOf: [{$ref: '#/components/schemas/UserRef'}, {type: 'null'}]}
+        occurredAt: {type: string, format: date-time}
+        summary: {type: string}
+        details: {type: object, additionalProperties: true}
+        priorActivityId: {type: [string, 'null'], format: uuid}
+    ActivityPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/ActivityResponse'}
+        nextCursor: {type: [string, 'null']}
+    MergeLeadRequest:
+      type: object
+      required: [survivorId]
+      properties:
+        survivorId: {type: string, format: uuid, description: The lead that is kept. May be the other lead or the path lead; the other one is merged into it}
+        fieldChoices:
+          type: object
+          description: Map of field name to SURVIVOR or SOURCE. Unlisted fields keep the survivor value.
+          additionalProperties: {type: string, enum: [SURVIVOR, SOURCE]}
+    LeadPropertiesPutRequest:
+      type: object
+      required: [propertyIds]
+      properties:
+        propertyIds:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items: {type: string, format: uuid}
+    # ---------------- Follow-ups ----------------
+    LeadRef:
+      type: object
+      required: [id, name, leadNumber]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        leadNumber: {type: string}
+    TaskType:
+      type: string
+      enum: [CALL, WHATSAPP, MEETING, SITE_VISIT, EMAIL, OTHER]
+    TaskStatus:
+      type: string
+      enum: [OPEN, COMPLETED, CANCELLED]
+    FollowUpCreateRequest:
+      type: object
+      required: [leadId, type, dueAt]
+      properties:
+        leadId: {type: string, format: uuid}
+        assigneeId: {type: string, format: uuid, description: Defaults to caller (agent) or lead assignee}
+        type: {$ref: '#/components/schemas/TaskType'}
+        dueAt: {type: string, format: date-time}
+        notes: {type: string, maxLength: 5000}
+        confirmPastDue: {type: boolean, default: false}
+    FollowUpUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        type: {$ref: '#/components/schemas/TaskType'}
+        notes: {type: [string, 'null'], maxLength: 5000}
+        assigneeId: {type: string, format: uuid}
+    FollowUpRescheduleRequest:
+      type: object
+      required: [dueAt]
+      properties:
+        dueAt: {type: string, format: date-time}
+        reason: {type: string, maxLength: 500}
+        confirmPastDue: {type: boolean, default: false}
+    FollowUpCompleteRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: {type: string, minLength: 1, maxLength: 500}
+        note: {type: string, maxLength: 5000}
+        scheduleNext: {$ref: '#/components/schemas/ScheduleNextRequest'}
+    ScheduleNextRequest:
+      type: object
+      required: [type, dueAt]
+      properties:
+        type: {$ref: '#/components/schemas/TaskType'}
+        dueAt: {type: string, format: date-time}
+        notes: {type: string, maxLength: 5000}
+    FollowUpCancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+    FollowUpResponse:
+      type: object
+      required: [id, lead, assignee, type, dueAt, status, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        lead: {$ref: '#/components/schemas/LeadRef'}
+        assignee: {$ref: '#/components/schemas/UserRef'}
+        type: {$ref: '#/components/schemas/TaskType'}
+        dueAt: {type: string, format: date-time}
+        status: {$ref: '#/components/schemas/TaskStatus'}
+        notes: {type: [string, 'null']}
+        outcome: {type: [string, 'null']}
+        completedAt: {type: [string, 'null'], format: date-time}
+        completedBy: {oneOf: [{$ref: '#/components/schemas/UserRef'}, {type: 'null'}]}
+        cancelledReason: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    FollowUpCompleteResponse:
+      type: object
+      required: [task]
+      properties:
+        task: {$ref: '#/components/schemas/FollowUpResponse'}
+        nextTask: {oneOf: [{$ref: '#/components/schemas/FollowUpResponse'}, {type: 'null'}]}
+    FollowUpPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/FollowUpResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    # ---------------- Site visits ----------------
+    VisitStatus:
+      type: string
+      enum: [SCHEDULED, COMPLETED, NO_SHOW, CANCELLED, RESCHEDULED]
+    VisitOutcome:
+      type: string
+      enum: [COMPLETED, NO_SHOW, CANCELLED, RESCHEDULED]
+    SiteVisitCreateRequest:
+      type: object
+      required: [leadId, agentId, scheduledAt, location]
+      properties:
+        leadId: {type: string, format: uuid}
+        propertyId: {type: [string, 'null'], format: uuid}
+        agentId: {type: string, format: uuid}
+        scheduledAt: {type: string, format: date-time}
+        location: {type: string, minLength: 1, maxLength: 300}
+        notes: {type: string, maxLength: 5000}
+        confirmOverlap: {type: boolean, default: false}
+    SiteVisitUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        propertyId: {type: [string, 'null'], format: uuid}
+        agentId: {type: string, format: uuid}
+        scheduledAt: {type: string, format: date-time}
+        location: {type: string, minLength: 1, maxLength: 300}
+        notes: {type: [string, 'null'], maxLength: 5000}
+        confirmOverlap: {type: boolean, default: false}
+    SiteVisitOutcomeRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: {$ref: '#/components/schemas/VisitOutcome'}
+        feedback: {type: string, maxLength: 5000}
+        rescheduledAt: {type: string, format: date-time, description: Required when outcome=RESCHEDULED}
+    SiteVisitResponse:
+      type: object
+      required: [id, lead, agent, scheduledAt, location, status, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        lead: {$ref: '#/components/schemas/LeadRef'}
+        property:
+          oneOf:
+            - type: object
+              required: [id, name]
+              properties:
+                id: {type: string, format: uuid}
+                name: {type: string}
+            - type: 'null'
+        agent: {$ref: '#/components/schemas/UserRef'}
+        scheduledAt: {type: string, format: date-time}
+        location: {type: string}
+        status: {$ref: '#/components/schemas/VisitStatus'}
+        notes: {type: [string, 'null']}
+        feedback: {type: [string, 'null']}
+        outcomeAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    SiteVisitPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SiteVisitResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    # ---------------- Properties ----------------
+    PropertyStatus:
+      type: string
+      enum: [PLANNED, UNDER_CONSTRUCTION, READY, SOLD_OUT, INACTIVE]
+    PropertyRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        propertyTypeId: {type: [string, 'null'], format: uuid}
+        location: {type: [string, 'null'], maxLength: 300}
+        priceMin: {type: [number, 'null'], minimum: 0}
+        priceMax: {type: [number, 'null'], minimum: 0}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        status: {$ref: '#/components/schemas/PropertyStatus'}
+        reraRegistrationNumber: {type: [string, 'null'], maxLength: 100}
+        notes: {type: [string, 'null'], maxLength: 20000}
+    PropertyResponse:
+      type: object
+      required: [id, name, status, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        propertyType: {oneOf: [{$ref: '#/components/schemas/TagRef'}, {type: 'null'}]}
+        location: {type: [string, 'null']}
+        priceMin: {type: [number, 'null']}
+        priceMax: {type: [number, 'null']}
+        currency: {type: string}
+        status: {$ref: '#/components/schemas/PropertyStatus'}
+        reraRegistrationNumber: {type: [string, 'null']}
+        notes: {type: [string, 'null']}
+        linkedLeads:
+          type: array
+          description: In-scope leads only; present on detail
+          items: {$ref: '#/components/schemas/LeadRef'}
+        archivedAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    PropertyPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PropertyResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    # ---------------- Attachments ----------------
+    AttachmentParentType:
+      type: string
+      enum: [LEAD, PROPERTY, ORGANIZATION_LOGO]
+    ScanStatus:
+      type: string
+      enum: [PENDING, CLEAN, INFECTED, FAILED]
+    AttachmentCreateRequest:
+      type: object
+      required: [parentType, parentId, file]
+      properties:
+        parentType: {$ref: '#/components/schemas/AttachmentParentType'}
+        parentId: {type: string, format: uuid}
+        file: {type: string, format: binary}
+    AttachmentResponse:
+      type: object
+      required: [id, parentType, parentId, fileName, contentType, sizeBytes, scanStatus, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        parentType: {$ref: '#/components/schemas/AttachmentParentType'}
+        parentId: {type: string, format: uuid}
+        fileName: {type: string}
+        contentType: {type: string}
+        sizeBytes: {type: integer, format: int64, minimum: 0}
+        scanStatus: {$ref: '#/components/schemas/ScanStatus'}
+        createdAt: {type: string, format: date-time}
+    DownloadUrlResponse:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url: {type: string, format: uri}
+        expiresAt: {type: string, format: date-time}
+    # ---------------- Config and settings ----------------
+    StageRequest:
+      type: object
+      required: [name, category]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        category: {$ref: '#/components/schemas/StageCategory'}
+        active: {type: boolean, default: true}
+        requiresLostReason: {type: boolean, default: false}
+    StageUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        active: {type: boolean}
+        requiresLostReason: {type: boolean}
+        moveLeadsToStageId: {type: string, format: uuid, description: Required when disabling a stage that holds leads or when changing category of a stage holding leads}
+    StageResponse:
+      type: object
+      required: [id, name, category, sortOrder, active, requiresLostReason, leadCount]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        category: {$ref: '#/components/schemas/StageCategory'}
+        sortOrder: {type: integer, minimum: 0}
+        active: {type: boolean}
+        requiresLostReason: {type: boolean}
+        leadCount: {type: integer, minimum: 0}
+    StageOrderRequest:
+      type: object
+      required: [stageIds]
+      properties:
+        stageIds:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+          description: All stage ids of the organisation in the new order
+    NamedItemRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        active: {type: boolean, default: true}
+    NamedItemResponse:
+      type: object
+      required: [id, name, active]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        active: {type: boolean}
+        sortOrder: {type: integer}
+    RoundRobinScope:
+      type: string
+      enum: [OFF, ORGANIZATION, BY_SOURCE]
+    SettingsResponse:
+      type: object
+      required: [businessName, timezone, currency, retentionMonths, roundRobinScope, lostRequiresReason]
+      properties:
+        businessName: {type: string}
+        logoAttachmentId: {type: [string, 'null'], format: uuid}
+        timezone: {type: string, examples: [Asia/Kolkata]}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        retentionMonths: {type: integer, minimum: 1, maximum: 120}
+        roundRobinScope: {$ref: '#/components/schemas/RoundRobinScope'}
+        lostRequiresReason: {type: boolean}
+        supportContact: {type: [string, 'null'], maxLength: 500}
+        helpText: {type: [string, 'null'], maxLength: 20000}
+        version: {type: integer, minimum: 0}
+    SettingsPatchRequest:
+      type: object
+      minProperties: 1
+      properties:
+        businessName: {type: string, minLength: 1, maxLength: 200}
+        timezone: {type: string, maxLength: 64}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        retentionMonths: {type: integer, minimum: 1, maximum: 120}
+        roundRobinScope: {$ref: '#/components/schemas/RoundRobinScope'}
+        lostRequiresReason: {type: boolean}
+        supportContact: {type: [string, 'null'], maxLength: 500}
+        helpText: {type: [string, 'null'], maxLength: 20000}
+    # ---------------- Imports and exports ----------------
+    ImportJobStatus:
+      type: string
+      enum: [UPLOADED, MAPPED, VALIDATED, COMMITTING, COMPLETED, FAILED, CANCELLED]
+    ImportJobResponse:
+      type: object
+      required: [id, status, createdAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/ImportJobStatus'}
+        columnMapping:
+          type: object
+          additionalProperties: {type: [string, 'null']}
+        totalRows: {type: [integer, 'null']}
+        validRows: {type: [integer, 'null']}
+        errorRows: {type: [integer, 'null']}
+        duplicateRows: {type: [integer, 'null']}
+        importedRows: {type: [integer, 'null']}
+        failureReason: {type: [string, 'null']}
+        errorFileAttachmentId: {type: [string, 'null'], format: uuid}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: [string, 'null'], format: date-time}
+        finishedAt: {type: [string, 'null'], format: date-time}
+        version: {type: integer, minimum: 0}
+    ImportMappingRequest:
+      type: object
+      required: [columnMapping]
+      properties:
+        columnMapping:
+          type: object
+          description: CSV header to lead field name; null skips the column. Allowed target fields are the LeadCreateRequest field names.
+          additionalProperties: {type: [string, 'null']}
+    ImportCommitRequest:
+      type: object
+      required: [duplicateStrategy]
+      properties:
+        duplicateStrategy: {type: string, enum: [SKIP, IMPORT_ANYWAY], default: SKIP}
+        defaultSourceId: {type: string, format: uuid}
+        defaultAssigneeId: {type: [string, 'null'], format: uuid}
+    ImportRowError:
+      type: object
+      required: [rowNumber, code, message]
+      properties:
+        rowNumber: {type: integer, minimum: 1}
+        columnName: {type: [string, 'null']}
+        code: {type: string}
+        message: {type: string}
+    ImportValidateResponse:
+      type: object
+      required: [job]
+      properties:
+        job: {$ref: '#/components/schemas/ImportJobResponse'}
+        sampleErrors:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/ImportRowError'}
+        duplicateSample:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              rowNumber: {type: integer}
+              matchedOn: {type: string, enum: [PHONE, EMAIL]}
+              existingLeadNumber: {type: string}
+    ExportResource:
+      type: string
+      enum: [LEADS, FOLLOW_UPS, SITE_VISITS]
+    ExportCreateRequest:
+      type: object
+      required: [resource]
+      properties:
+        resource: {$ref: '#/components/schemas/ExportResource'}
+        filters:
+          type: object
+          description: Same filter fields as the matching list endpoint; scope is applied on the server
+          additionalProperties: true
+        sort: {type: string, maxLength: 64}
+    ExportJobStatus:
+      type: string
+      enum: [QUEUED, RUNNING, COMPLETED, FAILED, EXPIRED]
+    ExportJobResponse:
+      type: object
+      required: [id, resource, status, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        resource: {$ref: '#/components/schemas/ExportResource'}
+        status: {$ref: '#/components/schemas/ExportJobStatus'}
+        rowCount: {type: [integer, 'null']}
+        downloadUrl: {type: [string, 'null'], format: uri, description: Short-lived pre-signed link; present while COMPLETED and not expired}
+        downloadExpiresAt: {type: [string, 'null'], format: date-time}
+        failureReason: {type: [string, 'null']}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: [string, 'null'], format: date-time}
+        finishedAt: {type: [string, 'null'], format: date-time}
+    # ---------------- Reports ----------------
+    Period:
+      type: object
+      required: [from, to]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+    DashboardResponse:
+      type: object
+      required: [period, timezone, activeLeads, newLeads, dueToday, overdue, siteVisits, conversions, lost, conversionRate, firstResponseMinutesMedian, followUpDisciplineRate]
+      properties:
+        period: {$ref: '#/components/schemas/Period'}
+        timezone: {type: string}
+        activeLeads: {type: integer, minimum: 0, description: REP-01}
+        newLeads:
+          type: object
+          required: [total, imported]
+          properties:
+            total: {type: integer, minimum: 0, description: REP-02}
+            imported: {type: integer, minimum: 0, description: Created by import in period; included in total}
+        dueToday: {type: integer, minimum: 0, description: REP-03}
+        overdue: {type: integer, minimum: 0, description: REP-04}
+        siteVisits:
+          type: object
+          description: REP-05
+          required: [total, completed, noShow, cancelled, rescheduled, scheduled]
+          properties:
+            total: {type: integer, minimum: 0}
+            completed: {type: integer, minimum: 0}
+            noShow: {type: integer, minimum: 0}
+            cancelled: {type: integer, minimum: 0}
+            rescheduled: {type: integer, minimum: 0}
+            scheduled: {type: integer, minimum: 0}
+        conversions: {type: integer, minimum: 0, description: REP-06}
+        lost: {type: integer, minimum: 0, description: REP-06}
+        conversionRate: {type: [number, 'null'], minimum: 0, maximum: 1, description: REP-07 cohort rate, null when no leads were created}
+        firstResponseMinutesMedian: {type: [number, 'null'], minimum: 0, description: REP-08}
+        followUpDisciplineRate: {type: [number, 'null'], minimum: 0, maximum: 1, description: REP-09}
+    SourceReportRow:
+      type: object
+      required: [sourceId, sourceName, newLeads, conversions, lost, conversionRate]
+      properties:
+        sourceId: {type: [string, 'null'], format: uuid}
+        sourceName: {type: string}
+        newLeads: {type: integer, minimum: 0}
+        conversions: {type: integer, minimum: 0}
+        lost: {type: integer, minimum: 0}
+        conversionRate: {type: [number, 'null'], maximum: 1}
+    SourceReportResponse:
+      type: object
+      required: [period, timezone, items]
+      properties:
+        period: {$ref: '#/components/schemas/Period'}
+        timezone: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SourceReportRow'}
+    StageReportRow:
+      type: object
+      required: [stageId, stageName, category, leadCount]
+      properties:
+        stageId: {type: string, format: uuid}
+        stageName: {type: string}
+        category: {$ref: '#/components/schemas/StageCategory'}
+        leadCount: {type: integer, minimum: 0}
+    StageReportResponse:
+      type: object
+      required: [timezone, items]
+      properties:
+        timezone: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/StageReportRow'}
+    TrendPoint:
+      type: object
+      required: [month, newLeads, conversions, lost, conversionRate]
+      properties:
+        month: {type: string, pattern: '^[0-9]{4}-[0-9]{2}$', examples: ['2026-12']}
+        newLeads: {type: integer, minimum: 0}
+        conversions: {type: integer, minimum: 0}
+        lost: {type: integer, minimum: 0}
+        conversionRate: {type: [number, 'null'], maximum: 1}
+    TrendResponse:
+      type: object
+      required: [period, timezone, points]
+      properties:
+        period: {$ref: '#/components/schemas/Period'}
+        timezone: {type: string}
+        points:
+          type: array
+          items: {$ref: '#/components/schemas/TrendPoint'}
+    ConversionCohort:
+      type: object
+      required: [month, created, won, conversionRate]
+      properties:
+        month: {type: string, pattern: '^[0-9]{4}-[0-9]{2}$'}
+        created: {type: integer, minimum: 0}
+        won: {type: integer, minimum: 0}
+        conversionRate: {type: [number, 'null'], maximum: 1}
+    ConversionResponse:
+      type: object
+      required: [period, timezone, cohorts]
+      properties:
+        period: {$ref: '#/components/schemas/Period'}
+        timezone: {type: string}
+        cohorts:
+          type: array
+          items: {$ref: '#/components/schemas/ConversionCohort'}
+    AgentReportRow:
+      type: object
+      required: [userId, name, activeLeads, newLeads, followUpsCompleted, followUpDisciplineRate, visitsCompleted, conversions, firstResponseMinutesMedian]
+      properties:
+        userId: {type: string, format: uuid}
+        name: {type: string}
+        activeLeads: {type: integer, minimum: 0}
+        newLeads: {type: integer, minimum: 0}
+        followUpsCompleted: {type: integer, minimum: 0}
+        followUpDisciplineRate: {type: [number, 'null'], maximum: 1}
+        visitsCompleted: {type: integer, minimum: 0}
+        conversions: {type: integer, minimum: 0}
+        firstResponseMinutesMedian: {type: [number, 'null'], minimum: 0}
+    AgentReportResponse:
+      type: object
+      required: [period, timezone, items]
+      properties:
+        period: {$ref: '#/components/schemas/Period'}
+        timezone: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AgentReportRow'}
+    # ---------------- Notifications, views, audit, config, privacy ----------------
+    NotificationResponse:
+      type: object
+      required: [id, type, title, body, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [FOLLOW_UP_DUE, FOLLOW_UP_OVERDUE, VISIT_REMINDER, ASSIGNMENT, IMPORT_COMPLETED, EXPORT_READY]}
+        title: {type: string}
+        body: {type: string, description: Never contains phone numbers (TASK-05)}
+        entityType: {type: [string, 'null']}
+        entityId: {type: [string, 'null'], format: uuid}
+        readAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+    NotificationPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/NotificationResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}
+    SavedViewResource:
+      type: string
+      enum: [LEADS, FOLLOW_UPS, SITE_VISITS]
+    SavedViewRequest:
+      type: object
+      required: [name, resource, filters]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 100}
+        resource: {$ref: '#/components/schemas/SavedViewResource'}
+        filters: {type: object, additionalProperties: true}
+        sort: {type: [string, 'null'], maxLength: 64}
+        isDefault: {type: boolean, default: false}
+    SavedViewResponse:
+      type: object
+      required: [id, name, resource, filters]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        resource: {$ref: '#/components/schemas/SavedViewResource'}
+        filters: {type: object, additionalProperties: true}
+        sort: {type: [string, 'null']}
+        isDefault: {type: boolean}
+    AuditActor:
+      type: object
+      properties:
+        id: {type: [string, 'null'], format: uuid}
+        name: {type: string}
+        type: {type: string, enum: [USER, PLATFORM, SYSTEM]}
+    AuditEventResponse:
+      type: object
+      required: [id, action, occurredAt]
+      properties:
+        id: {type: string, format: uuid}
+        occurredAt: {type: string, format: date-time}
+        actor: {$ref: '#/components/schemas/AuditActor'}
+        action: {type: string, examples: [AUTH_LOGIN, LEAD_DELETE, LEAD_EXPORT, USER_ROLE_CHANGE, SETTINGS_UPDATE]}
+        entityType: {type: [string, 'null']}
+        entityId: {type: [string, 'null']}
+        ip: {type: [string, 'null']}
+        traceId: {type: [string, 'null']}
+        details: {type: object, additionalProperties: true}
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AuditEventResponse'}
+        nextCursor: {type: [string, 'null']}
+    AppConfigResponse:
+      type: object
+      required: [platform, minimumSupportedVersion, latestVersion, updateRequired]
+      properties:
+        platform: {type: string, enum: [ANDROID, IOS, WEB]}
+        minimumSupportedVersion: {type: string}
+        latestVersion: {type: string}
+        updateRequired: {type: boolean}
+        updateMessage: {type: [string, 'null']}
+        supportContact: {type: [string, 'null']}
+        helpUrl: {type: [string, 'null']}
+    PrivacyRequestType:
+      type: string
+      enum: [ACCESS, EXPORT, CORRECTION, ERASURE, DO_NOT_CONTACT, GRIEVANCE, NOMINATION]
+    PrivacyRequestStatus:
+      type: string
+      enum: [RECEIVED, IN_PROGRESS, COMPLETED, REJECTED]
+    PrivacyRequestCreateRequest:
+      type: object
+      required: [type, subjectName]
+      properties:
+        type: {$ref: '#/components/schemas/PrivacyRequestType'}
+        subjectName: {type: string, minLength: 1, maxLength: 200}
+        subjectPhone: {type: string, maxLength: 32}
+        subjectEmail: {type: string, format: email, maxLength: 254}
+        details: {type: string, maxLength: 5000}
+    PrivacyRequestUpdateRequest:
+      type: object
+      minProperties: 1
+      properties:
+        status: {$ref: '#/components/schemas/PrivacyRequestStatus'}
+        outcome: {type: string, maxLength: 5000}
+    PrivacyRequestResponse:
+      type: object
+      required: [id, type, status, subjectName, createdAt, updatedAt, version]
+      properties:
+        id: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/PrivacyRequestType'}
+        status: {$ref: '#/components/schemas/PrivacyRequestStatus'}
+        subjectName: {type: string}
+        subjectPhone: {type: [string, 'null']}
+        subjectEmail: {type: [string, 'null']}
+        details: {type: [string, 'null']}
+        outcome: {type: [string, 'null']}
+        handledBy: {oneOf: [{$ref: '#/components/schemas/UserRef'}, {type: 'null'}]}
+        dueAt: {type: [string, 'null'], format: date-time}
+        completedAt: {type: [string, 'null'], format: date-time}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        version: {type: integer, minimum: 0}
+    PrivacyRequestPage:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PrivacyRequestResponse'}
+        page: {$ref: '#/components/schemas/PageMeta'}

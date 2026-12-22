@@ -1,0 +1,80 @@
+import 'package:crm_mobile/app.dart';
+import 'package:crm_mobile/core/router/app_router.dart';
+import 'package:crm_mobile/core/theme/tokens.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('shows the Home shell with the DEV badge and five destinations', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Real Estate CRM'), findsOneWidget);
+    expect(find.text('DEV'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Home'), findsNWidgets(2));
+    expect(find.text('Leads'), findsOneWidget);
+    expect(find.text('Follow-ups'), findsOneWidget);
+    expect(find.text('Properties'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
+  });
+
+  testWidgets('uses design token colours in the theme', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpAndSettle();
+
+    final BuildContext context = tester.element(find.byType(Scaffold).first);
+    final ThemeData theme = Theme.of(context);
+
+    expect(theme.colorScheme.primary, DesignTokens.color_primary_500);
+    expect(theme.scaffoldBackgroundColor, DesignTokens.color_surface_page);
+    expect(theme.appBarTheme.backgroundColor, DesignTokens.color_surface_card);
+  });
+
+  testWidgets('navigates to Leads, Follow-ups, Properties and Profile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpAndSettle();
+
+    for (final label in ['Leads', 'Follow-ups', 'Properties', 'Profile']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
+    }
+  });
+
+  testWidgets('sign-in shell shows disabled fields and the phase note', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: CrmApp(router: createAppRouter(initialLocation: '/sign-in')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Organisation'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+
+    final fields = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+    expect(fields, hasLength(3));
+    expect(fields.every((field) => field.enabled == false), isTrue);
+
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Sign in'),
+    );
+    expect(button.onPressed, isNull);
+    expect(
+      find.textContaining('connect to the API in Phase 2'),
+      findsOneWidget,
+    );
+  });
+}
