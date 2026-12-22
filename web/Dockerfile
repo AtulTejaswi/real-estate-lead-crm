@@ -12,6 +12,8 @@ RUN npm run build
 
 # Runtime stage: unprivileged nginx on port 8080 (non-root).
 FROM nginxinc/nginx-unprivileged:1.30-alpine
+# The image's nginx user is UID 101; state it explicitly and never run as root.
+USER 101
 COPY --from=build /build/dist /usr/share/nginx/html
 EXPOSE 8080
 # The server block is mounted at /etc/nginx/conf.d/default.conf (see infra/nginx).
