@@ -1,7 +1,7 @@
 # Phase 1 report: Foundations
 
 Date: 22 December 2026. Scope: Phase 1 only (plan section 12). Phase 2 has not started.
-Status: **Complete for review and approval.** Docker-only checks and GitHub-hosted CI were not executed locally; see section 4.
+Status: **Complete for review and approval.** Docker and Compose checks were run on 23 December 2026 (section 7). GitHub-hosted CI and mobile device builds were not run locally; see section 4.
 
 ## 1. Scope and requirements in scope
 
@@ -74,10 +74,10 @@ Defects found and fixed during the phase (not worked around):
 
 | Item | Why | What is needed |
 |---|---|---|
-| Compose stack start, image builds, API and nginx running together | Docker daemon not running on the build machine | Run `docker compose -f infra/compose/docker-compose.yml up --build` on a machine with Docker; check `http://localhost:8080` and `/api/v1/app-config` |
-| `FlywayMigrationTest` against PostgreSQL 18 | Same (skipped, not passed) | Runs in CI `backend` job; or run locally with Docker running |
-| `docker compose config` validation | Docker CLI not usable without the daemon | Run on a Docker machine |
-| `nginx -t` on `infra/nginx/local-web.conf` | No nginx binary locally | Checked when the web container starts in Compose; CI image build does not run nginx |
+| ~~Compose stack start, image builds, API and nginx running together~~ | **Verified 23 Dec 2026** | Section 7: build, `up -d`, health, HTTP edge checks |
+| ~~`FlywayMigrationTest` against PostgreSQL 18~~ | **Verified 23 Dec 2026** (1 run, 0 skipped) | Section 7; full `verify`: 11 run, 0 skipped |
+| ~~`docker compose config` validation~~ | **Verified 23 Dec 2026** (needs `--env-file .env`) | Section 7 |
+| ~~`nginx -t` on `infra/nginx/local-web.conf`~~ | **Verified 23 Dec 2026** inside the web container | Section 7 |
 | GitHub Actions workflow execution | No GitHub remote yet; workflow never ran on GitHub | Push to GitHub and confirm all 5 jobs pass; then enable branch protection (`docs/runbooks/ci-and-branch-protection.md` section 2) |
 | Branch protection rules on `main` | Needs a GitHub repository and admin access (owner action) | Apply the runbook steps |
 | Android APK build, iOS build, 16 KB page-size check, iOS 27 SDK | No Android SDK or Xcode on this Windows machine; Linux CI runs analyzer and widget tests only | First device build in Phase 2/10 with Android SDK and Xcode 26+; confirm 16 KB pages before Play updates (1 Feb 2027) and iOS 27 SDK before April 2027 |
@@ -99,8 +99,33 @@ Defects found and fixed during the phase (not worked around):
 
 Owner actions for Phase 1 exit:
 1. Create/push the repository to GitHub and enable the branch protection rule from the runbook; confirm all CI jobs pass.
-2. With Docker running, start the Compose stack from the README and check the edge at `http://localhost:8080` and the migration test.
+2. Open `http://localhost:8080` to look at the running local stack (Docker verification done 23 Dec 2026, section 7). Stop it with `docker compose --env-file .env -f infra/compose/docker-compose.yml down` when done.
 3. Install JDK 25, Node 26.15.1 and Flutter 3.50.4 on the dev machine for parity with CI.
 4. Continue D3 (company store accounts and verification) and confirm D2 (product name, domain, identifiers) before store releases.
 
-**Recommendation:** approve the Phase 1 exit and start Phase 2 (Tenancy, identity and access: AUTH-01 to AUTH-09, organisations, teams, users, roles, row-level security, audit log base) after the GitHub and Compose checks above.
+**Recommendation:** approve the Phase 1 exit and start Phase 2 (Tenancy, identity and access: AUTH-01 to AUTH-09, organisations, teams, users, roles, row-level security, audit log base) after the GitHub check above.
+
+## 7. Docker and Compose verification (23 December 2026)
+
+Docker Desktop was started on the Windows build machine (`Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"`); the daemon was ready in about 20 seconds (Server 28.5.1, Compose v2.40.3, Linux containers). Local `.env` was copied from `.env.example` (ignored by Git).
+
+| Step | Command | Result |
+|---|---|---|
+| Compose config | `docker compose -f infra/compose/docker-compose.yml config` | **Failed**: `required variable POSTGRES_PASSWORD is missing a value`, because Compose looks for `.env` in `infra/compose`, not the repo root. Fixed by passing `--env-file .env` in README, compose header and error messages. Re-run with `--env-file .env`: exit 0, rendered config has `host_ip: 127.0.0.1`, `published: "8080"`, pinned images |
+| Image build | `docker compose --env-file .env -f infra/compose/docker-compose.yml build` | Web image built (`crm-local-web`). API image **failed** in `mvn -DskipTests package`: Error Prone `IllegalAccessError` (missing `--add-exports`) because `.mvn/jvm.config` was excluded by `.dockerignore` and not copied. Fixed: `COPY .mvn .mvn` in `backend/Dockerfile`, removed `.mvn/` from `.dockerignore`, one build step with a BuildKit cache mount at `/root/.m2` instead of `dependency:go-offline` (which took 273 s with no cache). Rebuild: `docker compose ... build api` exit 0, `crm-local-api Built` |
+| Migration test | `cd backend && ./mvnw -B -ntp test -Dtest=FlywayMigrationTest` | First run **failed**: `PSQLException: FATAL: invalid value for parameter "TimeZone": "Asia/Calcutta"`. PostgreSQL 18 rejects this legacy JVM zone name at connect time. Fixed: `TimeZone.setDefault(UTC)` at the start of `CrmApplication.main`, Surefire `-Duser.timezone=UTC`, `-Duser.timezone=UTC` in the API container entrypoint. Rerun: Tests run 1, Failures 0, Errors 0, Skipped 0, BUILD SUCCESS |
+| Full backend verify | `cd backend && ./mvnw -B -ntp verify` | Tests run 11, Failures 0, Errors 0, Skipped 0 (migration now runs), Spotless check passed, BUILD SUCCESS |
+| Start stack | `docker compose --env-file .env -f infra/compose/docker-compose.yml up -d` | First run **failed**: `crm-local-db-1 is unhealthy`. Cause: the PostgreSQL 18 image expects the volume at `/var/lib/postgresql`, not `/var/lib/postgresql/data` (the old path is treated as an unused mount and initdb stops). Fixed the `db-data` mount; `docker compose ... down`, removed the failed `crm-local_db-data` volume, started again: exit 0; db Healthy, api Healthy, web started, storage up, clamav Healthy |
+| Containers and ports | `docker compose --env-file .env -f infra/compose/docker-compose.yml ps` | api, clamav, db healthy; storage up; web up. Only `crm-local-web-1` publishes a host port: `127.0.0.1:8080->8080`; all other services show internal ports only |
+| API startup and schema | `docker logs crm-local-api-1`; `docker exec crm-local-db-1 psql -U crm_owner -d crm ...` | Flyway validated 1 migration, applied `1 - baseline`, `now at version v1`; `Started CrmApplication in 7.662 seconds`. DB: `flyway_schema_history` = `1\|true`; `app_metadata` = `schema_phase=1`; extensions `pg_trgm, pgcrypto` |
+| Edge config | `docker exec crm-local-web-1 nginx -t` | `syntax is ok`, `test is successful` |
+| Non-root users | `docker exec crm-local-web-1 id`; `docker exec crm-local-api-1 id` | web `uid=101(nginx)`, api `uid=10001(appuser)` |
+| Edge health and SPA | `curl http://localhost:8080/healthz`; `curl http://localhost:8080/`; `curl http://localhost:8080/leads` | `/healthz` 200 `ok`; `/` 200 `text/html` with title `Real Estate CRM`; `/leads` 200 with the SPA `index.html` (client route fallback). Headers on `/`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Content-Security-Policy` |
+| Actuator blocked | `curl http://localhost:8080/actuator/health` | 404 HTML from nginx (not proxied) |
+| API through edge | `curl http://localhost:8080/api/v1/app-config`; `POST /api/v1/auth/login` with `{}` | Both reach the API and return 404 `application/problem+json` with `code: NOT_FOUND` and a `traceId` (no `/api/v1` controllers exist yet in Phase 1; this proves the proxy and the RFC 9457 error format) |
+| Auth rate limit | 8 rapid `POST /api/v1/auth/login` requests | First run: `404 404 404 404 404 503 503` (nginx default status 503). Fixed with `limit_req_status 429;` and `nginx -s reload`; retest: `404 404 404 404 404 404 429 429` |
+| API rate limit | 80 parallel `GET /api/v1/app-config` requests | All 404: the requests arrived below the 20 requests/second rate over the test window, so the API-zone limit did not trigger; only the auth-zone 429 is proven. The `/api/` block uses the same directive with `api_limit` |
+
+Defects fixed in this verification: Compose env-file lookup, PostgreSQL 18 volume path, JVM timezone for PostgreSQL 18, `.mvn/jvm.config` missing in the API image (plus cached Maven downloads), nginx rate-limit status 429.
+
+The stack is left running at `http://localhost:8080`. Stop it with `docker compose --env-file .env -f infra/compose/docker-compose.yml down`. Other unrelated containers on the machine were not touched. The GitHub CI workflow is still unverified on GitHub.

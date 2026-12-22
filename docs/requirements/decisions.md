@@ -55,6 +55,6 @@ All were approved on 22 December 2026 (ADRs 0004 and 0005).
 | Node / npm | 26 LTS / npm | 25.2.1 (EOL line) / 11.6.2 | Web checks run on Node 25 locally (EBADENGINE warning from one jsdom dependency); CI uses Node 26.15.1 |
 | Flutter / Dart | 3.50.x / 3.14 | not installed on the system | Verified with a temporary Flutter 3.50.4 / Dart 3.14.4 download; install Flutter 3.50.4 for local device work |
 | Maven | wrapper in repo | not installed on the system | Wrapper `backend/mvnw` (Maven 3.9.16) generated; verified with a temporary Maven 3.9.16 |
-| Docker | Compose on Linux | Docker 28.5.1, daemon not running during Phase 1 | Compose file and Dockerfiles written; not built or started locally. Flyway migration test skipped locally (runs in CI) |
+| Docker | Compose on Linux | Docker 28.5.1 with Compose v2.40.3 (Docker Desktop) | Docker Desktop started on 23 Dec 2026: images built, stack started and checked end to end, Flyway migration test passed (see `docs/phase-1/PHASE_1_REPORT.md` section 7) |
 | Git | repo + CI | Folder was not a Git repository | `git init -b main` and first commit done in Phase 1; remote, push and branch protection are owner actions |
 | GitHub repo | CI + branch protection | Not connected yet | CI workflow in `.github/workflows/ci.yml`; branch protection steps in `docs/runbooks/ci-and-branch-protection.md` |

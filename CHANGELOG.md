@@ -21,7 +21,14 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Reworded README generated-client lines that tripped the gitleaks `generic-api-key` rule (no allowlist added).
 ### Verified locally
 - Backend `./mvnw verify` (11 tests, 1 Docker-only skip), web format/lint/types/7 tests/build, mobile format/analyze/8 tests, tokens check, OpenAPI check, web and Dart client regeneration idempotent, licence check (303 packages, 4 reviewed), gitleaks planted-secret test and history scan, OSV-Scanner (no issues), Trivy (no HIGH/CRITICAL) and CycloneDX SBOM (216 components).
-- Not run locally: Compose stack, Docker image builds, Flyway Testcontainers test (Docker daemon off), GitHub-hosted CI, branch protection, Android/iOS builds.
+- Not run locally at first: Compose stack, Docker image builds, Flyway Testcontainers test (Docker daemon off), GitHub-hosted CI, branch protection, Android/iOS builds.
+### Verified with Docker and Compose (2026-12-23)
+- Started Docker Desktop; `docker compose --env-file .env -f infra/compose/docker-compose.yml config` exit 0; built web and api images; `up -d` started all services (db, api, clamav healthy; storage up; web on `127.0.0.1:8080`).
+- API logs show Flyway applied `V1__baseline.sql` at startup; DB has `flyway_schema_history` row `1|true`, `app_metadata` `schema_phase=1`, extensions `pg_trgm` and `pgcrypto`.
+- `FlywayMigrationTest` ran and passed against PostgreSQL 18 (full `verify`: 11 tests, 0 skipped).
+- `nginx -t` passed in the web container; `/healthz` 200, `/` and `/leads` serve the SPA with security headers, `/actuator/health` returns 404 at the edge, `/api/v1/*` reaches the API and returns RFC 9457 Problem Details with `traceId`; auth rate limit returns 429; web runs as uid 101 and api as uid 10001.
+- Fixed during verification: Compose `.env` lookup (`--env-file .env`), PostgreSQL 18 volume path (`/var/lib/postgresql`), JVM timezone (`Asia/Calcutta` rejected by PostgreSQL 18; all runtime and tests set UTC), `.mvn/jvm.config` missing from the API image build (Error Prone), nginx rate-limit status 503 to 429.
+- Still not run: GitHub-hosted CI and branch protection, Android/iOS device builds, registry image scans.
 
 ## [Unreleased] - Phase 0: Discovery and design (2026-12-22)
 ### Added

@@ -34,7 +34,7 @@ Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, Reac
 
 ```bash
 cp .env.example .env            # fake local values; change them on shared machines
-docker compose -f infra/compose/docker-compose.yml up --build
+docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - Web console and API through nginx: http://localhost:8080 (API under `/api/v1`; `/actuator/*` returns 404 through the edge).

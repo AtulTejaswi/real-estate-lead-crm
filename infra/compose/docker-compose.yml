@@ -1,6 +1,6 @@
 # Local evaluation environment for the CRM platform.
-# Usage (from a machine with Docker): copy .env.example to .env, then
-#   docker compose -f infra/compose/docker-compose.yml up --build
+# Usage (from a machine with Docker): copy .env.example to .env at the repo root, then
+#   docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 # Entry point: http://localhost:8080 (nginx edge). Only nginx publishes a port.
 # All internal ports stay on the private "internal" network.
 name: crm-local
@@ -12,9 +12,10 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-crm}
       POSTGRES_USER: ${POSTGRES_USER:-crm_owner}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
     volumes:
-      - db-data:/var/lib/postgresql/data
+      # PostgreSQL 18 images store data in a versioned folder under /var/lib/postgresql.
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-crm_owner} -d ${POSTGRES_DB:-crm}"]
       interval: 5s
@@ -54,7 +55,7 @@ services:
       SPRING_PROFILES_ACTIVE: local
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-crm}
       DB_USERNAME: ${POSTGRES_USER:-crm_owner}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
       STORAGE_ENDPOINT: http://storage:8333
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-change-me-local-only}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-change-me-local-only}

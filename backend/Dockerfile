@@ -4,13 +4,14 @@
 FROM maven:3.9.16-eclipse-temurin-25 AS build
 WORKDIR /build
 
-# Cache dependencies before copying sources.
+# .mvn/jvm.config exports the JDK modules that Error Prone needs during compilation.
+COPY .mvn .mvn
 COPY pom.xml .
-RUN mvn -B -ntp -q dependency:go-offline
-
 COPY src ./src
-# Tests run in CI; the image build only packages the verified code.
-RUN mvn -B -ntp -q -DskipTests package
+
+# Tests run in CI; the image build only compiles and packages the verified code.
+# The cache mount keeps downloaded dependencies between builds without adding them to the image.
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -q -DskipTests package
 
 # Runtime stage: JRE 25 only, non-root user.
 FROM eclipse-temurin:25-jre-noble
@@ -19,4 +20,4 @@ WORKDIR /app
 COPY --from=build /build/target/crm-api-*.jar /app/app.jar
 USER 10001
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=UTC", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
