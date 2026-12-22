@@ -37,7 +37,12 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - `FlywayMigrationTest` ran and passed against PostgreSQL 18 (full `verify`: 11 tests, 0 skipped).
 - `nginx -t` passed in the web container; `/healthz` 200, `/` and `/leads` serve the SPA with security headers, `/actuator/health` returns 404 at the edge, `/api/v1/*` reaches the API and returns RFC 9457 Problem Details with `traceId`; auth rate limit returns 429; web runs as uid 101 and api as uid 10001.
 - Fixed during verification: Compose `.env` lookup (`--env-file .env`), PostgreSQL 18 volume path (`/var/lib/postgresql`), JVM timezone (`Asia/Calcutta` rejected by PostgreSQL 18; all runtime and tests set UTC), `.mvn/jvm.config` missing from the API image build (Error Prone), nginx rate-limit status 503 to 429.
-- Still not run: GitHub-hosted CI and branch protection, Android/iOS device builds, registry image scans.
+### Published to GitHub (2026-12-22)
+- Pushed `main` to the private repository https://github.com/AtulTejaswi/real-estate-lead-crm.
+- First CI run (commit `1af420c`): `backend`, `web`, `mobile` and `generated` passed; `security` failed at the Trivy step because Maven Central returned HTTP 429 to Trivy's POM requests from the shared runner IP.
+- Fix (commit `5f2ad3a`): the `security` job now sets up Temurin 25 and runs `./mvnw -B -ntp dependency:resolve` in `backend` before Trivy, so Trivy reads the local Maven cache. No check was removed or weakened.
+- Second CI run (commit `5f2ad3a`, run 51148203847): all five jobs passed.
+- Branch protection for `main` is not enabled: GitHub requires GitHub Pro or a public repository for branch protection on private repositories (HTTP 403 on the Free plan).
 
 ## [Unreleased] - Phase 0: Discovery and design (2026-12-22)
 ### Added
