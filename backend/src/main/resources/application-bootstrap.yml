@@ -1,0 +1,14 @@
+# AUTH-02 one-time first-admin command profile. No HTTP server; Flyway runs first.
+# Example:
+#   java -jar app.jar --spring.profiles.active=bootstrap \
+#     --org-name="Example Realty" --org-slug=example-realty \
+#     --admin-name="Asha Rao" --admin-email=asha@example.test --password-stdin
+# The password comes from the console prompt, or from stdin with --password-stdin.
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    # The command runs with the migration login (table owner) because crm_app cannot insert
+    # organisations and row-level security would hide tenant rows without a context.
+    username: ${DB_MIGRATION_USERNAME:crm_owner}
+    password: ${DB_MIGRATION_PASSWORD:}

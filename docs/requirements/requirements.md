@@ -27,7 +27,7 @@ Legend: **Phase** = first phase where the item is delivered (plan section 12). *
 | SET-06 | In-app help | 4.8 | 9 |
 | SET-07 | App version and minimum-supported-version check | 4.8 | 9 |
 | SET-08 | Support contact | 4.8 | 9 |
-| PLAT-01 | Platform Operator can create and suspend businesses, but cannot read lead data through normal screens; support access is consented, time-limited and logged | 3 (rules) | 2 |
+| PLAT-01 | Platform Operator can create and suspend businesses, but cannot read lead data through normal screens; support access is consented, time-limited and logged | 3 (rules) | 3 |
 | STORE-01 | In-app account deletion/deactivation request plus a public web link (Google Play and Apple requirement) | 13.3 | 9 |
 
 ## 2. Authentication and users (AUTH), section 4.1

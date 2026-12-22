@@ -144,7 +144,7 @@ Key: **A** = Admin (all in org), **M** = Manager (team + unassigned), **G** = Ag
 | `GET /privacy-requests`, `POST /privacy-requests`, `GET/PATCH /privacy-requests/{id}` | ✓ | X | X | |
 | `GET /actuator/health/*` | internal | internal | internal | Not exposed by Nginx; network restricted |
 
-### Platform operator (separate surface, Phase 2 design)
+### Platform operator (separate surface, Phase 3, PLAT-01; not part of Phase 2)
 | Method and path | Role | Notes |
 |---|---|---|
 | `POST /platform/v1/auth/login`, MFA endpoints | O | MFA required |

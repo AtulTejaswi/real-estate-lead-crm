@@ -2,6 +2,25 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 2: Tenancy, identity and access
+### Decisions (2026-12-23)
+- Scope tightened: PLAT-01 (platform operator surface, platform tables, `/platform/v1` and console) moves to Phase 3. Phase 2 is limited to AUTH-01 to AUTH-09, the audit log base and the 26 existing API routes, with no OpenAPI or generated-client change. Slices: S0 schema/RLS, S1 first-run admin, S2 sign-in and sessions, S3 password reset, S4 invitations/users/teams, S5 MFA, S6 deactivation/reassignment and audit viewer, S7 security gate.
+- D4 settled: no SMTP server for now. Use the no-op email adapter; invite and admin reset links are returned once to the Admin. The SMTP adapter stays behind the same interface.
+- Security defaults accepted and recorded in `docs/requirements/decisions.md` section 4: password 12 to 128 characters, invite link 7 days, reset link 1 hour, MFA challenge 5 minutes, access token 10 minutes, refresh session 30 days, lockout 5 failures / 30 seconds doubling to 15 minutes / cleared after 60 quiet minutes, 10 recovery codes.
+- Phase 2 plan recorded in `docs/phase-2/PHASE_2_PLAN.md`.
+### Added (slice S1, 2026-12-23)
+- AUTH-02 first-admin command: `BootstrapAdminService` creates the organisation, the first Admin (`ACTIVE`, MFA required), the `ADMIN` role and a `SYSTEM` audit event in one transaction, and refuses to run when an organisation exists. `BootstrapAdminRunner` is active with `--spring.profiles.active=bootstrap` and reads required options plus `--password-stdin`; `application-bootstrap.yml` runs without an HTTP server on the migration login and exits with the runner's code.
+- Audit base: `AuditEvent`/`AuditEventWriter` contract in `shared.audit` and `JdbcAuditEventWriter` in the audit module, writing on the caller's transaction with no secrets or contact details in details.
+- AUTH-05 base: `PasswordPolicy` (12 to 128 code points, no composition rules, 10,000-entry common-password blocklist from SecLists `10k-most-common.txt`, MIT, pinned commit and SHA-256), `PasswordHasher` (Argon2id, OWASP baseline parameters), `Uuids.v7()`.
+- Tests: `BootstrapAdminTest` (7, PostgreSQL 18 via Testcontainers), `BootstrapOptionsTest` (6), `PasswordPolicyTest` (9), `PasswordHasherTest` (3), `UuidsTest` (3). Backend `verify`: 48 tests, 0 skipped. Built jar run against a throwaway PostgreSQL 18 container: first run exit 0, second run exit 1, weak password exit 1, one organisation, one Admin, one audit row.
+- Dependencies: `spring-security-crypto` 7.2.1 (Apache-2.0), `bcprov-jdk18on` 1.87 (Bouncy Castle Licence), SecLists password list (MIT). Recorded in the dependency register.
+
+### Added (slice S0, 2026-12-23)
+- Migrations `V2__tenancy.sql` (organisation, roles, permissions, role seeds for ADMIN/MANAGER/AGENT, teams), `V3__identity.sql` (users, user roles, refresh sessions, one-time tokens, MFA credentials and recovery codes, throttling counters, append-only audit events) and `V4__rls_and_grants.sql` (tenant helper, narrow token-lookup functions, row-level security on 8 tenant tables, least-privilege grants). `V5__schema_phase_2.sql` sets `schema_phase = 2`.
+- Database logins: `infra/postgres/init/01-roles.sh` creates `crm_app` (runtime, subject to row-level security) and `crm_platform` (reserved for Phase 3, PLAT-01) on a fresh volume, with no superuser and no `BYPASSRLS`. Flyway runs as the table owner (`crm_owner`); the API datasource uses `crm_app`.
+- Tests: `FlywayMigrationTest` (migrations as the non-superuser owner on empty PostgreSQL 18, idempotence, seeds, RLS flags, grants) and `RowLevelSecurityTest` (9 tests: tenant isolation, fail-closed context, blocked cross-tenant writes, composite foreign key, append-only audit, token lookup functions, platform login restrictions, read-only reference tables).
+- Compose passes separate app, platform and migration passwords; `.env.example` and README updated.
+
 ## [Unreleased] - Phase 1: Foundations (2026-12-22)
 ### Added
 - Backend (Spring Boot 4.2.1, Java 25): Maven wrapper (3.9.16), Error Prone with `-Werror`, Spotless check in `verify`, Flyway baseline `V1__baseline.sql` (pgcrypto, pg_trgm, `app_metadata`), RFC 9457 error handler with `traceId` and 422 validation format, liveness/readiness health probes, ECS JSON logs in the `prod` profile, internal-only actuator exposure, module packages with ArchUnit boundary test.

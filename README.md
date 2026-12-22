@@ -2,7 +2,7 @@
 
 Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, React web console for admins and managers, Spring Boot API, PostgreSQL. Goal: no enquiry is left without a next action.
 
-**Status: Phase 1 (Foundations) built, waiting for owner review and approval. Phase 2 (tenancy, identity and access) has not started.**
+**Status: Phase 2 (tenancy, identity and access) in progress. Slices S0 (schema, database logins and row-level security harness) and S1 (first-run admin command and audit writer) are built; slice S2 (sign-in and sessions) has not started. Phase 1 is complete.**
 
 ## Repository map
 
@@ -38,7 +38,8 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - Web console and API through nginx: http://localhost:8080 (API under `/api/v1`; `/actuator/*` returns 404 through the edge).
-- The api container starts after PostgreSQL is healthy and runs Flyway `V1__baseline.sql` at start.
+- The api container starts after PostgreSQL is healthy and runs Flyway migrations as `crm_owner` at start. The API itself connects as `crm_app`, which is subject to row-level security.
+- On a fresh data volume, `infra/postgres/init/01-roles.sh` creates the runtime logins `crm_app` and `crm_platform` (no superuser, no `BYPASSRLS`) using `CRM_APP_DB_PASSWORD` and `CRM_PLATFORM_DB_PASSWORD` from `.env`. An existing volume from Phase 1 does not have these logins: recreate the volume (`docker compose --env-file .env -f infra/compose/docker-compose.yml down -v`) or create the logins by hand before you start the stack again.
 - `storage` and `clamav` start with the stack but are not called by the API until Phase 6.
 
 ## Run each app without Compose
@@ -49,14 +50,33 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 cd backend
 ./mvnw verify                    # Spotless check, Error Prone, tests, jar (Windows: mvnw.cmd verify)
 DB_URL=jdbc:postgresql://localhost:5432/crm \
-DB_USERNAME=crm_owner \
+DB_USERNAME=crm_app \
 DB_PASSWORD=change-me-local-only \
+DB_MIGRATION_USERNAME=crm_owner \
+DB_MIGRATION_PASSWORD=change-me-local-only \
   ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
 - Health: `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (readiness includes the database). Only `health` and `info` are exposed.
 - Error format: RFC 9457 Problem Details with `traceId`; validation errors return 422 `validation_failed`.
-- The migration test (`FlywayMigrationTest`) uses Testcontainers and needs a running Docker daemon. Without Docker it is skipped (reported as skipped, not passed).
+- The migration test (`FlywayMigrationTest`), the row-level security test (`RowLevelSecurityTest`) and the bootstrap integration test (`BootstrapAdminTest`) use Testcontainers and need a running Docker daemon. Without Docker they are skipped (reported as skipped, not passed).
+- First Admin (AUTH-02): a fresh install has no usable account. Create the first Admin once with the `bootstrap` profile. It refuses to run when an organisation already exists. The password is prompted twice on an interactive console, or read as the first line of stdin with `--password-stdin`. It is checked by the password rules (12 to 128 characters, common passwords blocked) and stored as Argon2id. The command runs without an HTTP server and exits 0 on success and 1 on failure.
+
+```bash
+# From the built jar (run migrations first or let the command run them)
+cd backend && ./mvnw -B -ntp -DskipTests package
+DB_URL=jdbc:postgresql://localhost:5432/crm \
+DB_MIGRATION_USERNAME=crm_owner DB_MIGRATION_PASSWORD=change-me-local-only \
+  java -Duser.timezone=UTC -jar target/crm-api-0.1.0-SNAPSHOT.jar \
+  --spring.profiles.active=bootstrap --org-name="Example Realty" --org-slug=example-realty \
+  --admin-name="Asha Rao" --admin-email=asha@example.test --password-stdin < /path/to/password-file
+
+# Through Compose (stack database service; pipe the password on stdin)
+docker compose --env-file .env -f infra/compose/docker-compose.yml run --rm -T api \
+  --spring.profiles.active=bootstrap --org-name="Example Realty" --org-slug=example-realty \
+  --admin-name="Asha Rao" --admin-email=asha@example.test --password-stdin < /path/to/password-file
+```
+
 - Logging: one line per request with `traceId`; `prod` profile uses ECS JSON (`logging.structured.format.console=ecs`).
 
 ### Web
@@ -108,12 +128,12 @@ CI runs all three and fails on a diff.
 ## Configuration and secrets
 
 - No secret is stored in this repository. `.env` is ignored; `.env.example` has fake local values only.
-- Backend environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SERVER_PORT`. Compose also sets `STORAGE_*` and `CLAMAV_*` for later phases.
+- Backend environment variables: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (runtime login, default `crm_app`), `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` (migration login, default `crm_owner`), `SERVER_PORT`. Compose also sets `STORAGE_*` and `CLAMAV_*` for later phases.
 - App identifiers are placeholders until D2 (product name) is confirmed.
 
 ## Documentation
 
-- Phase reports: `docs/phase-0/PHASE_0_REPORT.md`, `docs/phase-1/PHASE_1_REPORT.md`
+- Phase reports: `docs/phase-0/PHASE_0_REPORT.md`, `docs/phase-1/PHASE_1_REPORT.md`; Phase 2 plan and progress: `docs/phase-2/PHASE_2_PLAN.md`, `docs/phase-2/PHASE_2_PROGRESS.md` (slice S0)
 - Requirements: `docs/requirements/requirements.md`, `docs/requirements/decisions.md`, `docs/requirements/dependency-register.md`
 - Design: `docs/design/erd.md`, `docs/design/wireframes.md`, `design/README.md`
 - Security and privacy: `docs/security/`, `docs/privacy/data-inventory.md`

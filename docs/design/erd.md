@@ -11,7 +11,7 @@ Tables marked **[ADDED P0]** are additions proposed in Phase 0 to cover plan req
 - Phone: `*_e164` (normalised with libphonenumber) plus `*_raw` (original text kept as entered). Phone is indexed but **not unique**.
 - `created_by` / `updated_by` are `user_account.id` (or null for system jobs). `actor_type` marks system, user or platform operator.
 - `version integer not null default 0` on every mutable table. API updates use `If-Match: "<version>"`; mismatch returns 412.
-- Every business table has `organization_id uuid not null` and an RLS policy `USING (organization_id = current_setting('app.organization_id')::uuid)`. The application DB role is not table owner and cannot bypass RLS.
+- Every business table has `organization_id uuid not null` and an RLS policy `USING (organization_id = app.current_organization_id()) WITH CHECK (organization_id = app.current_organization_id())`. The helper reads the transaction-local setting `app.organization_id` (set with `set_config('app.organization_id', '<uuid>', true)`) and returns NULL when it is missing or malformed, so queries fail closed. Tables are owned by the migration login (`crm_owner`); the application login (`crm_app`) is not the owner, is not a superuser and has no `BYPASSRLS`.
 - Every multi-column foreign key to a tenant table includes `organization_id`, so a row cannot point into another business (composite FKs noted below).
 - No `ON DELETE CASCADE` from `organization` or `lead`. Deletion goes through one audited service. Append-only tables (`lead_activity`, `stage_history`, `audit_event`, `lead_assignment`) have no `UPDATE`/`DELETE` grant for the app role.
 
@@ -89,9 +89,10 @@ erDiagram
 - `role_permission(role_id, permission_id, unique)`.
 - `user_role(user_id, role_id, unique)`; `organization_id` present; a user has at least one role; last active Admin cannot be deactivated (service rule).
 
-### `platform_operator` **[ADDED P0]**
+### `platform_operator` **[ADDED P0, Phase 3]**
 `id, email unique, name, password_hash, status(ACTIVE/SUSPENDED), mfa_credential_id, token_version, last_login_at, created_at, updated_at, version`.
-Separate from `user_account` so tenant RLS has no null-tenant rows (P0-A6). RLS: no access through the normal app role; separate platform DB role and separate sign-in surface `/platform/v1` (to be specified in Phase 2).
+Separate from `user_account` so tenant RLS has no null-tenant rows (P0-A6). RLS: no access through the normal app role; separate platform DB role and separate sign-in surface `/platform/v1`.
+**Scope note:** PLAT-01 moved to Phase 3 on 23 December 2026 (`docs/requirements/decisions.md` section 5). Phase 2 does not create these platform tables or the `/platform/v1` routes; `crm_platform` exists with no table grants. Phase 3 starts these migrations at V6.
 
 ### `support_access_grant` **[ADDED P0]**
 `id, organization_id, operator_id, reason, consent_recorded_by, starts_at, expires_at, revoked_at, created_at`. Time-limited; every use writes an `audit_event`. The normal screens still apply permission checks, and lead PII is masked unless the grant is active.
@@ -120,16 +121,22 @@ User accounts are per organisation (P0-A1): `UNIQUE(organization_id, lower(email
 | last_login_at, created_at, updated_at, version | | |
 
 ### `refresh_session`
-`id, organization_id, user_id, family_id, token_hash (unique, SHA-256 of random token), device_name, user_agent, ip inet, created_at, expires_at, rotated_at, revoked_at, replaced_by_id`. Reuse of a rotated token revokes the whole `family_id`. List/revoke via AUTH-08.
+`id, organization_id, user_id, family_id, token_hash (unique, SHA-256 of random token as 64 lowercase hex characters), device_name, user_agent, ip inet, created_at, last_used_at, expires_at, rotated_at, revoked_at, replaced_by_id`. Reuse of a rotated token revokes the whole `family_id`. List/revoke via AUTH-08.
 
 ### `one_time_token`
 `id, organization_id, user_id, purpose(INVITATION/PASSWORD_RESET/ADMIN_RESET), token_hash unique, expires_at, used_at, created_by, created_at`. Single use, expiring (AUTH-03, AUTH-04).
 
 ### `mfa_credential`
-`id, organization_id, user_id unique, secret_encrypted bytea, status(PENDING/ACTIVE), confirmed_at, created_at, updated_at`. TOTP secret encrypted with a key outside the database (AUTH-07).
+`id, organization_id, user_id unique, secret_encrypted bytea, status(PENDING/ACTIVE), last_used_step bigint null, confirmed_at, created_at, updated_at, version`. TOTP secret encrypted with a key outside the database (AUTH-07). `last_used_step` is the last accepted TOTP time step, so a code cannot be replayed.
 
 ### `mfa_recovery_code` **[ADDED P0]**
-`id, organization_id, mfa_credential_id, code_hash unique, used_at`. Single use.
+`id, organization_id, mfa_credential_id, code_hash text, used_at, created_at`. Single use. The hash is salted (Argon2id in the application), so `code_hash` is not unique; the server checks the submitted code against the unused rows of the credential.
+
+### `auth_throttle` (no tenant RLS, no raw identifiers)
+`scope(ACCOUNT/IP), key_hash (64 hex chars of a keyed hash), failure_count, locked_until, window_started_at, updated_at`; primary key `(scope, key_hash)`. Global counters for AUTH-06. Only the app login can read and write it; `crm_platform` has no grant.
+
+### Cross-tenant lookup functions (schema `app`)
+Tokens arrive before the tenant is known. The app login calls `app.lookup_refresh_token(token_hash)` or `app.lookup_one_time_token(token_hash)`, which are `SECURITY DEFINER` functions owned by the migration login and return only the key fields needed to set the tenant context (`organization_id`, row id, `user_id`, and for tokens the purpose and times). The app login has no direct cross-tenant read and cannot execute these functions from `crm_platform`.
 
 ### `audit_event` (append-only)
 `id, organization_id null (platform events), actor_user_id null, actor_type(USER/PLATFORM/SYSTEM), action, entity_type, entity_id, occurred_at, ip, user_agent, trace_id, details jsonb`. No passwords, tokens or contact details in `details`. Index `(organization_id, occurred_at DESC)`. Application role: SELECT, INSERT only.

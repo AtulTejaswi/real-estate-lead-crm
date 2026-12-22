@@ -13,9 +13,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-crm}
       POSTGRES_USER: ${POSTGRES_USER:-crm_owner}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
+      # Passwords for the runtime logins created by infra/postgres/init/01-roles.sh.
+      CRM_APP_DB_PASSWORD: ${CRM_APP_DB_PASSWORD:?Set CRM_APP_DB_PASSWORD in .env (copy .env.example) and pass --env-file .env}
+      CRM_PLATFORM_DB_PASSWORD: ${CRM_PLATFORM_DB_PASSWORD:?Set CRM_PLATFORM_DB_PASSWORD in .env (copy .env.example) and pass --env-file .env}
     volumes:
       # PostgreSQL 18 images store data in a versioned folder under /var/lib/postgresql.
       - db-data:/var/lib/postgresql
+      # Runs once on a fresh data volume: creates crm_app and crm_platform (no superuser, no BYPASSRLS).
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-crm_owner} -d ${POSTGRES_DB:-crm}"]
       interval: 5s
@@ -54,8 +59,12 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: local
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-crm}
-      DB_USERNAME: ${POSTGRES_USER:-crm_owner}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
+      # Runtime login: row-level security applies to every query.
+      DB_USERNAME: crm_app
+      DB_PASSWORD: ${CRM_APP_DB_PASSWORD:?Set CRM_APP_DB_PASSWORD in .env (copy .env.example) and pass --env-file .env}
+      # Migration login: owns the tables and runs Flyway at startup.
+      DB_MIGRATION_USERNAME: ${POSTGRES_USER:-crm_owner}
+      DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
       STORAGE_ENDPOINT: http://storage:8333
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-change-me-local-only}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-change-me-local-only}

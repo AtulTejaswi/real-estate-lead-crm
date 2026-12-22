@@ -23,6 +23,7 @@
     <archunit.version>1.5.1</archunit.version>
     <error-prone.version>2.54.0</error-prone.version>
     <spotless.version>3.12.0</spotless.version>
+    <bouncycastle.version>1.87</bouncycastle.version>
   </properties>
 
   <dependencies>
@@ -55,6 +56,16 @@
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
+    </dependency>
+    <!-- Password hashing (Argon2id) for the first-admin command and auth flows. -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.bouncycastle</groupId>
+      <artifactId>bcprov-jdk18on</artifactId>
+      <version>${bouncycastle.version}</version>
     </dependency>
 
     <!-- Test -->

@@ -21,6 +21,9 @@ spring:
     enabled: true
     clean-disabled: true
     locations: classpath:db/migration
+    # Migrations run as the table owner (crm_owner); the runtime login (crm_app) is subject to RLS.
+    user: ${DB_MIGRATION_USERNAME:crm_owner}
+    password: ${DB_MIGRATION_PASSWORD:}
   jackson:
     time-zone: UTC
   mvc:

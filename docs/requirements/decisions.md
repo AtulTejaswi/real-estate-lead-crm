@@ -1,7 +1,7 @@
 # Decisions register (D1 to D7) and Phase 0 proposals
 
-Status: updated 22 December 2026 after owner approval of the Phase 0 pack and ADRs 0004 and 0005.
-D1, D2 and D3 are settled. D4 to D7 are open and use the plan's recommended default until the owner decides.
+Status: updated 23 December 2026 after the owner approved the Phase 2 plan decisions.
+D1 to D4 are settled. D5 to D7 are open and use the plan's recommended default until the owner decides.
 ADRs 0004 and 0005 are Accepted; their changes are recorded in `docs/MASTER_PLAN.md` (revision 1.1).
 
 ## 1. Blocking decisions
@@ -11,7 +11,7 @@ ADRs 0004 and 0005 are Accepted; their changes are recorded in `docs/MASTER_PLAN
 | D1 | Sell as hosted (SaaS), installed per customer, or both? | **Both from one codebase; start with a dedicated install per early customer.** Compose stack per customer; the org-scoped design keeps the SaaS path open (plan 10, 13.2) | **Decided 22 Dec 2026** |
 | D3 | Company or personal developer accounts for Google Play and Apple? | **Company.** Verification takes time; owner action to start D-U-N-S and store verification | **Decided 22 Dec 2026** |
 | D2 | Product name, domain, app identifiers | **Placeholder identifiers until the owner confirms a product name.** Phase 1 uses `com.example.crm_mobile` (mobile application ID), `crm-api` (backend artifact), `crm-web` (web package), `crm_api` (Dart client) and neutral "CRM" labels. Placeholders must not be used for a store release; confirm D2 before Phase 12 | **Decided 22 Dec 2026** |
-| D4 | SMTP server for email? | Optional; build the email adapter as an interface with a no-op/log-only local adapter; AUTH-04 falls back to admin-issued one-time link | Open (needed by Phase 2) |
+| D4 | SMTP server for email? | **No SMTP server for now.** Build the email adapter (`EmailSender`) with a no-op adapter. AUTH-03 and AUTH-04 return the single-use link once to the Admin, who shares it out of band. The SMTP adapter stays behind the same interface and is turned on when a server is available | **Decided 23 Dec 2026** |
 | D5 | Can a Manager see unassigned leads? | Yes: Manager scope = own team + unassigned | Default in use (Phase 3) |
 | D6 | Can Agents create leads, and export them? | Create yes, export no; agent-created leads are auto-assigned to the creating agent | Default in use (Phase 3) |
 | D7 | Retention period for lost and inactive leads | Configurable, default 36 months; confirm with a lawyer | Default in use (Phase 9) |
@@ -47,7 +47,29 @@ All were approved on 22 December 2026 (ADRs 0004 and 0005).
 | X5 | 4.8, 4.7, 3 | No requirement IDs for reports, product essentials, platform operator, store account deletion | — | **Accepted (ADR-0005): REP-01..10, SET-01..08, PLAT-01, STORE-01 in `requirements.md`** |
 | X6 | 5 | Lists `org_setting`, `mfa_credential` but no table for MFA recovery codes, background jobs, support access grants, or app version policy | — | **Accepted (ADR-0005): `mfa_recovery_code`, `background_job`, `support_access_grant`, `app_version_policy`, `round_robin_state`, `platform_operator` in `docs/design/erd.md`** |
 
-## 4. Environment notes (updated after Phase 1)
+## 4. Phase 2 security defaults (approved 23 December 2026)
+
+These values are used in slices S2 to S6. Each one is a configuration property with these defaults, so it can change without code edits.
+
+| Setting | Default |
+|---|---|
+| Password length (AUTH-05) | 12 to 128 characters (the API contract allows up to 1024); no composition rules; no forced periodic change; common-password blocklist on; optional breach-list check off until enabled |
+| Invitation link lifetime (AUTH-03) | 7 days, single use |
+| Password reset link lifetime (AUTH-04, admin-issued and self-service) | 1 hour, single use |
+| MFA challenge lifetime (AUTH-07) | 5 minutes, single use |
+| Access token lifetime | 10 minutes (as in plan 2.3) |
+| Refresh session lifetime | 30 days, rotated on each use; reuse revokes the session family |
+| Lockout (AUTH-06) | 5 failed attempts start a 30-second lock; the lock doubles on each further failure up to a 15-minute cap; counters clear after 60 quiet minutes; account and IP counters are separate; lockout is never permanent |
+| MFA recovery codes (AUTH-07) | 10 single-use codes |
+
+## 5. Phase 2 scope (decided 23 December 2026)
+
+- **PLAT-01 (platform operator surface) moves to Phase 3.** It goes with the first lead data. The `platform_operator` and `support_access_grant` tables, the `/platform/v1` routes, the OpenAPI contract addition and the platform console are Phase 3 work.
+- Phase 2 is limited to AUTH-01 to AUTH-09, the audit log base and the 26 existing API routes (8 auth, 6 session, 11 users and teams, 1 audit).
+- Phase 2 does not change `contracts/openapi.yaml` or the generated clients.
+- The `crm_platform` database login stays reserved with no table grants; Phase 2 does not use it.
+
+## 6. Environment notes (updated after Phase 1)
 
 | Tool | Plan needs | On this computer | Phase 1 handling |
 |---|---|---|---|

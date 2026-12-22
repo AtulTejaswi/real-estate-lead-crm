@@ -1,6 +1,6 @@
 # Dependency register
 
-Plan rule (section 2.2): every dependency is listed with its purpose, licence and maintenance status. No AGPL, no unclear licence. LGPL, MPL and EPL are reviewed case by case. Versions were verified on the package registries on 22 December 2026.
+Plan rule (section 2.2): every dependency is listed with its purpose, licence and maintenance status. No AGPL, no unclear licence. LGPL, MPL and EPL are reviewed case by case. Versions were verified on the package registries on 22 December 2026; Phase 2 additions were checked on 23 December 2026.
 
 Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGPL, MPL, EPL, CC-BY, Python-2.0. Forbidden: AGPL, GPL, SSPL, BUSL, Commons Clause, unclear.
 
@@ -22,6 +22,9 @@ Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGP
 | Error Prone `error_prone_core` | 2.54.0 | Compile-time bug checks, `-Werror` | Apache-2.0 | Active | Compiler plugin, build only |
 | Spotless `spotless-maven-plugin` + Palantir Java Format | 3.12.0 | Format check in `verify` | Apache-2.0 | Active | Build only |
 | Maven Wrapper (`backend/mvnw`, `mvnw.cmd`) | Maven 3.9.16 | Pinned build tool | Apache-2.0 | Active | Wrapper scripts Apache-2.0 |
+| Spring Security `spring-security-crypto` | 7.2.1 (Boot BOM) | Argon2id password hashing (`Argon2PasswordEncoder`) | Apache-2.0 | Active | Phase 2 (S1); full Spring Security web starter comes in S2 |
+| Bouncy Castle `bcprov-jdk18on` | 1.87 | Cryptographic provider required by Spring Security Argon2id | Bouncy Castle Licence (MIT-style) | Active (1.87 released Nov 2026) | Phase 2 (S1); version pinned in `backend/pom.xml` |
+| SecLists common-password list (bundled data file `backend/src/main/resources/security/common-passwords.txt`) | `10k-most-common.txt`, commit `0aa4d39c6516e68840ed1c0a10a763d2710a7c1d` | AUTH-05 common-password blocklist | MIT | Active (pinned snapshot; source SHA-256 in the file header) | Data file, not a package; no runtime update |
 
 ## 2. Web (`web/package.json`)
 
