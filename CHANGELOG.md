@@ -16,6 +16,12 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 ### Fixed
 - Used `material_ui` 1.14 instead of the deprecated `package:flutter/material.dart` (Flutter 3.50).
 - TypeScript pinned to 6.0.3 because typescript-eslint 8.77 does not accept TypeScript 7 yet.
+- npm overrides for dev-only advisories found by OSV-Scanner: cross-spawn 7.1.1, js-yaml 4.3.2, semver 7.8.6.
+- Explicit non-root `USER 101` in `web/Dockerfile` (Trivy DS-0002, found by local scan).
+- Reworded README generated-client lines that tripped the gitleaks `generic-api-key` rule (no allowlist added).
+### Verified locally
+- Backend `./mvnw verify` (11 tests, 1 Docker-only skip), web format/lint/types/7 tests/build, mobile format/analyze/8 tests, tokens check, OpenAPI check, web and Dart client regeneration idempotent, licence check (303 packages, 4 reviewed), gitleaks planted-secret test and history scan, OSV-Scanner (no issues), Trivy (no HIGH/CRITICAL) and CycloneDX SBOM (216 components).
+- Not run locally: Compose stack, Docker image builds, Flyway Testcontainers test (Docker daemon off), GitHub-hosted CI, branch protection, Android/iOS builds.
 
 ## [Unreleased] - Phase 0: Discovery and design (2026-12-22)
 ### Added

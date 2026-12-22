@@ -82,7 +82,8 @@ curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/ins
 
 ## 4. Status and limits
 
-- The workflow has not run on GitHub yet (no remote). Local verification covered backend, web and mobile checks, the licence script, and the secret-scan script (see `docs/phase-1/PHASE_1_REPORT.md` for what was fixed and what was skipped).
-- Docker was not running during Phase 1, so the Compose stack, Docker image builds and the Testcontainers migration test were not run locally. They run in CI (`backend` job) and when Docker is available.
+- The workflow has not run on GitHub yet (no remote). Local verification (22 Dec 2026) covered backend, web and mobile checks, tokens/OpenAPI checks, client regeneration idempotence, the licence script, the secret-scan script (including the planted-secret test), OSV-Scanner, Trivy fs (vuln/secret/misconfig) and CycloneDX SBOM generation. Fixed after local scans: README gitleaks false positive (reworded), dev-only npm advisories (overrides for cross-spawn 7.1.1, js-yaml 4.3.2, semver 7.8.6), Trivy DS-0002 on `web/Dockerfile` (`USER 101`). See `docs/phase-1/PHASE_1_REPORT.md`.
+- Docker was not running during Phase 1, so the Compose stack, Docker image builds, `nginx -t` and the Testcontainers migration test were not run locally. The migration test runs in CI (`backend` job) and when Docker is available.
+- The `security` job runs `osv-scanner scan source --recursive . --format table`, `trivy fs --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret,misconfig ...` and `trivy fs --format cyclonedx --output sbom.cdx.json --scanners license ...`; these exact commands were run locally on Windows with the pinned versions (the SBOM is written to the path given by `--output`).
 - iOS and Android release builds need macOS/Xcode and the Android SDK; they belong to the release phases (Phase 10/12). CI in Phase 1 runs analyzer and widget tests only.
 - Update this file and the workflow together when a gate is added or a scanner version changes.
