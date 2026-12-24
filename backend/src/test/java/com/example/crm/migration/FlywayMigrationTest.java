@@ -39,12 +39,12 @@ class FlywayMigrationTest {
 
         flyway.migrate();
 
-        assertThat(flyway.info().applied()).hasSize(6);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().applied()).hasSize(7);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
         assertThat(flyway.info().pending()).isEmpty();
 
         flyway.migrate();
-        assertThat(flyway.info().applied()).hasSize(6);
+        assertThat(flyway.info().applied()).hasSize(7);
 
         try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD)) {
             assertThat(queryString(connection, "SELECT value FROM app_metadata WHERE key = 'schema_phase'"))

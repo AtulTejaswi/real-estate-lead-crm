@@ -633,7 +633,7 @@ public class UserAdminService {
     private static void requireIfMatchMatches(String ifMatch, int version) {
         String trimmed = ifMatch.strip();
         if (!trimmed.matches("^\"[0-9]+\"$")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "If-Match must be a quoted version.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IF_MATCH", "If-Match must be a quoted version.");
         }
         int expected = Integer.parseInt(trimmed.substring(1, trimmed.length() - 1));
         if (expected != version) {

@@ -68,6 +68,7 @@ class AuthorizationMatrixTest {
     private static final UUID TEAM_B = UUID.fromString("77777777-7777-7777-8777-777777777772");
     private static final UUID EMPTY_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777773");
     private static final UUID OTHER_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777774");
+    private static final UUID LEAD_SOURCE_ID = UUID.fromString("33333333-3333-7333-8333-333333333331");
 
     private static final UUID ADMIN_ID = UUID.fromString("22222222-2222-7222-8222-222222222201");
     private static final UUID MANAGER_A_ID = UUID.fromString("22222222-2222-7222-8222-222222222202");
@@ -258,6 +259,10 @@ class AuthorizationMatrixTest {
                 SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
                 UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'MANAGER'
                 """.formatted(ORG_ID, UNASSIGNED_AGENT_ID, ORG_ID, MANAGER_NO_TEAM_ID));
+        ownerExecute("""
+                INSERT INTO lead_source (id, organization_id, name, active, created_by, updated_by) VALUES
+                    ('%s', '%s', 'Website', true, '%s', '%s')
+                """.formatted(LEAD_SOURCE_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
     }
 
     private static RoleCase same(
@@ -349,7 +354,68 @@ class AuthorizationMatrixTest {
         cases.add(same("GET", "/api/v1/audit-events", "/api/v1/audit-events", null, null, null, 200, 403, 403));
         cases.add(same("GET", "/api/v1/leads", "/api/v1/leads", null, null, null, 200, 200, 200));
         cases.add(same(
-                "POST", "/api/v1/leads", "/api/v1/leads", "{\"name\":\"Matrix Lead\"}", null, null, 201, 201, 201));
+                "POST", "/api/v1/leads", "/api/v1/leads", "{\"name\":\"Matrix Lead\",\"phone\":\"9999999999\",\"sourceId\":\"" + LEAD_SOURCE_ID + "\"}", null, "matrix-idempotency-key-0001", 201, 201, 201));
+        cases.add(same("GET", "/api/v1/leads/{id}", "/api/v1/leads/00000000-0000-7000-8000-000000000099", null, null, null, 404, 404, 404));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/leads/{id}",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099",
+                "{\"name\":\"Matrix Patched\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/duplicate-check",
+                "/api/v1/leads/duplicate-check",
+                "{\"phone\":\"+919999999999\"}",
+                null,
+                null,
+                200,
+                200,
+                200));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/archive",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/archive",
+                null,
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/restore",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/restore",
+                null,
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/leads/{id}",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099",
+                null,
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/assign",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/assign",
+                "{\"assignedUserId\":\"22222222-2222-7222-8222-222222222201\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
         cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
         cases.add(same(
                 "POST",
