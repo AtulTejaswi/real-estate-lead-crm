@@ -368,6 +368,19 @@ class AuthorizationMatrixTest {
                 400,
                 400,
                 400));
+        cases.add(
+                same("PATCH", "/api/v1/me", "/api/v1/me", "{\"name\":\"Matrix Patched\"}", null, null, 200, 200, 200));
+        cases.add(same("GET", "/api/v1/me/sessions", "/api/v1/me/sessions", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/me/sessions/{id}",
+                "/api/v1/me/sessions/" + UUID.randomUUID(),
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
         return cases;
     }
 

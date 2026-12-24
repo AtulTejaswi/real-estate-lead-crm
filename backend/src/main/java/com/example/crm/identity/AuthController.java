@@ -18,7 +18,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -236,6 +238,36 @@ public class AuthController {
         return json(HttpStatus.OK, authService.meView(jwtService.getUserId(jwt), jwtService.getOrgId(jwt)));
     }
 
+    @PatchMapping("/api/v1/me")
+    public ResponseEntity<String> updateMe(
+            @RequestHeader("Authorization") String authHeader, @RequestBody(required = false) UpdateMeRequest request) {
+        if (request == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Request body is required.");
+        }
+        Jwt jwt = decodeAccessToken(authHeader);
+        return json(
+                HttpStatus.OK,
+                authService.updateMe(
+                        jwtService.getUserId(jwt), jwtService.getOrgId(jwt), request.name(), request.phone()));
+    }
+
+    @GetMapping("/api/v1/me/sessions")
+    public ResponseEntity<String> listMySessions(@RequestHeader("Authorization") String authHeader) {
+        Jwt jwt = decodeAccessToken(authHeader);
+        return json(
+                HttpStatus.OK,
+                authService.listMySessions(
+                        jwtService.getUserId(jwt), jwtService.getOrgId(jwt), jwtService.getSessionId(jwt)));
+    }
+
+    @DeleteMapping("/api/v1/me/sessions/{id}")
+    public ResponseEntity<Void> revokeMySession(
+            @RequestHeader("Authorization") String authHeader, @PathVariable("id") UUID id) {
+        Jwt jwt = decodeAccessToken(authHeader);
+        authService.revokeMySession(id, jwtService.getUserId(jwt), jwtService.getOrgId(jwt));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/api/v1/me/password")
     public ResponseEntity<Void> changePassword(
             @RequestHeader("Authorization") String authHeader,
@@ -415,6 +447,8 @@ public class AuthController {
     public record AcceptInvitationRequest(String token, String newPassword) {}
 
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
+
+    public record UpdateMeRequest(String name, String phone) {}
 
     public record ResetLinkResponse(String expiresAt, String resetLink) {}
 }

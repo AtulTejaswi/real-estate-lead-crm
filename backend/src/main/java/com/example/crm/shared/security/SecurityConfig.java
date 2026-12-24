@@ -41,8 +41,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/reset",
                                 "/api/v1/auth/invitations/accept",
                                 "/api/v1/auth/mfa/verify",
-                                "/api/v1/me/password",
-                                "/api/v1/me/mfa",
+                                "/api/v1/me",
+                                "/api/v1/me/**",
                                 "/api/v1/users/**",
                                 "/api/v1/teams/**"))
                 .authorizeHttpRequests(authz -> authz.requestMatchers(

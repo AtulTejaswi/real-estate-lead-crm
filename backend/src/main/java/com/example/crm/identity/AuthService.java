@@ -309,6 +309,64 @@ public class AuthService implements UserContextReloader {
         return loadMeView(userId, orgId);
     }
 
+    @Transactional
+    public MeView updateMe(UUID userId, UUID orgId, String name, String phone) {
+        setTenantContext(orgId);
+        if (name != null) {
+            String clean = name.strip();
+            if (clean.isEmpty() || clean.length() > 200) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "name must be 1 to 200 characters.");
+            }
+            jdbc.update("UPDATE user_account SET name = ? WHERE id = ?", clean, userId);
+        }
+        if (phone != null) {
+            if (phone.length() > 32) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "phone must be at most 32 characters.");
+            }
+            jdbc.update("UPDATE user_account SET phone_e164 = ? WHERE id = ?", phone, userId);
+        }
+        return loadMeView(userId, orgId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SessionView> listMySessions(UUID userId, UUID orgId, UUID currentSessionId) {
+        setTenantContext(orgId);
+        return jdbc.query(
+                "SELECT id, device_name, user_agent, ip::text, created_at, last_used_at, expires_at"
+                        + " FROM refresh_session"
+                        + " WHERE organization_id = ? AND user_id = ? AND revoked_at IS NULL"
+                        + " ORDER BY created_at DESC",
+                (rs, rowNum) -> new SessionView(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("device_name"),
+                        rs.getString("user_agent"),
+                        rs.getString("ip"),
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getTimestamp("last_used_at") == null
+                                ? null
+                                : rs.getTimestamp("last_used_at").toInstant(),
+                        rs.getTimestamp("expires_at").toInstant(),
+                        rs.getObject("id", UUID.class).equals(currentSessionId)),
+                orgId,
+                userId);
+    }
+
+    @Transactional
+    public void revokeMySession(UUID sessionId, UUID userId, UUID orgId) {
+        setTenantContext(orgId);
+        int updated = jdbc.update(
+                "UPDATE refresh_session SET revoked_at = now()"
+                        + " WHERE organization_id = ? AND id = ? AND user_id = ? AND revoked_at IS NULL",
+                orgId,
+                sessionId,
+                userId);
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Session not found.");
+        }
+    }
+
     private MeView loadMeView(UUID userId, UUID orgId) {
         List<Object[]> users = jdbc.query(
                 "SELECT u.id, u.email, u.name, u.phone_e164, r.code AS role, u.team_id, t.name AS team_name,"
@@ -608,6 +666,16 @@ public class AuthService implements UserContextReloader {
     }
 
     public record ResetLink(Instant expiresAt, String resetLink) {}
+
+    public record SessionView(
+            UUID id,
+            String deviceName,
+            String userAgent,
+            String ip,
+            Instant createdAt,
+            Instant lastUsedAt,
+            Instant expiresAt,
+            boolean current) {}
 
     private record TokenRow(
             UUID organizationId, UUID tokenId, UUID userId, String purpose, Instant expiresAt, Instant usedAt) {}
