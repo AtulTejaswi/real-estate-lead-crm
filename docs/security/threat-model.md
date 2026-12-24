@@ -104,6 +104,17 @@ Each row: ID, STRIDE category, threat, score, control, verification.
 | T-39 | R | Privacy request not fulfilled within legal timeline | Medium | `privacy_request` workflow, due date, erasure across files and history, audit | Phase 9 tests |
 | T-40 | E | Session survives deactivation or role downgrade | High | Status, token version, org status and role loaded/checked on each request; refresh revokes on change | Integration (deactivate, downgrade), e2e journey 7 |
 
+### Phase 2 S7 review update (2026-12-24)
+
+S7 evidence: `AuthorizationMatrixTest` and `TenantIsolationTest` cover tenant isolation (T-06, T-08, T-13) for every implemented Phase 2 route; `ContractTest` validates responses against the contract (T-04, error-shape parts of T-06); Playwright journey 7 verifies T-40 for the web console (a deactivated Agent loses the session on the next protected navigation with the live access token, and a direct protected-route visit returns to sign in because the refresh session is revoked); `SecurityS6HttpTest` and `AuthThrottleTest` cover lockout and deactivated sessions; `RowLevelSecurityTest` covers RLS and append-only audit (T-05). S7 fixes: RFC 9457 Problem Details on filter-produced 401/403 responses, logout/logout-all 204 responses, logout no longer fails with a duplicate session insert, and team-name validation returns 400 as the contract expects for POST /teams. The duplicate `TenantFilter` was removed; `JwtAuthenticationFilter` is the single authentication filter and is not auto-registered a second time by the servlet container.
+
+Open items from the S7 review:
+
+- **M-1 (Medium, closed):** refresh cookie is now `HttpOnly; Secure; SameSite=Strict`; the readable CSRF cookie uses path `/`; `AuthController` requires and validates `X-CSRF-Token` on web refresh, logout and logout-all, including cookie-based requests; the web client sends `X-CSRF-Token` from the response header with cookie fallback. Evidence: `WebSessionCsrfTest` (2 tests), `ContractTest` CSRF 401 cases, Playwright journeys 1 and 7.
+- **M-2 (Low, open):** `PATCH /teams/{id}` does not declare a 400 response in the frozen Phase 2 contract although invalid team names return 400 (POST /teams does declare 400). Align in the next contract revision (Phase 2 does not change the contract).
+- **M-3 (Scope gap, open):** `PATCH /me`, `GET /me/sessions` and `DELETE /me/sessions/{id}` are planned Phase 2 routes but are not implemented; the route-coverage test covers the 23 implemented routes. Owner decision is needed before Phase 2 exit.
+- **M-4 (Verification gap, environment-bound):** journey 7 was run on web (Playwright) and backend session revocation; no mobile device/emulator e2e ran because Flutter/Dart SDK is not installed on this host. The bounded k6 login-guess script (`infra/loadtest/login-guess.js`) ran and its checks passed, but its `http_req_failed` threshold exits with code 99 because it intentionally receives 401/429. The ZAP baseline timed out after 5 minutes and could not finish.
+
 ## 5. Assumptions and residual risks
 
 - Single VPS is a single point of failure; stated honestly in customer terms (plan 10.3). Mitigation: tested restore drill, off-site backups.

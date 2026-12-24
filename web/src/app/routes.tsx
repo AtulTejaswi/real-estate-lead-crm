@@ -1,6 +1,14 @@
 import type { RouteObject } from 'react-router';
 import { Navigate } from 'react-router';
+import { AuditLogPage } from '../features/audit/AuditLogPage';
+import { AcceptInvitationPage } from '../features/auth/AcceptInvitationPage';
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
+import { MfaEnrolPage } from '../features/auth/MfaEnrolPage';
+import { MfaPage } from '../features/auth/MfaPage';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { SignInPage } from '../features/auth/SignInPage';
+import { TeamsPage } from '../features/users/TeamsPage';
+import { UsersPage } from '../features/users/UsersPage';
 import {
   FollowUpsPage,
   HomePage,
@@ -20,6 +28,14 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/home" replace /> },
       { path: 'sign-in', element: <SignInPage /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
+      { path: 'accept-invitation', element: <AcceptInvitationPage /> },
+      { path: 'mfa', element: <MfaPage /> },
+      { path: 'mfa-enrol', element: <MfaEnrolPage /> },
+      { path: 'users', element: <UsersPage /> },
+      { path: 'teams', element: <TeamsPage /> },
+      { path: 'audit', element: <AuditLogPage /> },
       { path: 'home', element: <HomePage /> },
       { path: 'leads', element: <LeadsPage /> },
       { path: 'follow-ups', element: <FollowUpsPage /> },

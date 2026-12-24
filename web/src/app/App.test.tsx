@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setAccessToken } from '../api/auth';
 import { AppProviders, createQueryClient } from './AppProviders';
 import { routes } from './routes';
 
@@ -14,8 +15,36 @@ function renderAt(path: string) {
   );
 }
 
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function authenticate() {
+  setAccessToken('test-token');
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    if (urlOf(input) === '/api/v1/me') {
+      return Promise.resolve(json({ id: 'user-1' }));
+    }
+    return Promise.resolve(json({}));
+  });
+}
+
 describe('App shell', () => {
+  afterEach(() => {
+    setAccessToken(null);
+  });
+
   it('renders the Home shell with navigation and the DEV banner', async () => {
+    authenticate();
     renderAt('/home');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
@@ -28,11 +57,14 @@ describe('App shell', () => {
   });
 
   it('redirects the root path to Home', async () => {
+    authenticate();
     renderAt('/');
+
     expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
   });
 
   it('navigates from Home to Leads', async () => {
+    authenticate();
     const user = userEvent.setup();
     renderAt('/home');
 
@@ -42,23 +74,42 @@ describe('App shell', () => {
     expect(screen.getByText(/Phase 1 shell only/)).toBeInTheDocument();
   });
 
-  it('shows the sign-in shell with labelled, disabled fields', async () => {
+  it('shows the sign-in form with enabled fields and a forgot-password link', async () => {
     renderAt('/sign-in');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Organisation')).toBeDisabled();
-    expect(screen.getByLabelText('Email')).toBeDisabled();
-    expect(screen.getByLabelText('Password')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-    expect(screen.getByText(/connected to the API in Phase 2/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Organisation')).toBeEnabled();
+    expect(screen.getByLabelText('Email')).toBeEnabled();
+    expect(screen.getByLabelText('Password')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
   });
 
   it('shows a not-found page for an unknown route', async () => {
+    authenticate();
     renderAt('/no-such-page');
 
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Page not found' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to Home' })).toHaveAttribute('href', '/home');
+  });
+
+  it('redirects to sign in when the session cannot be refreshed', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({}, 401));
+    renderAt('/home');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('redirects to sign in when the access token is revoked', async () => {
+    setAccessToken('revoked-token');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({}, 401));
+    renderAt('/home');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
   });
 });

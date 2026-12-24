@@ -82,6 +82,34 @@ jobs:
         working-directory: mobile
         run: flutter test
 
+  e2e:
+    name: E2E - Playwright journeys 1 and 7 on Compose stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies and Chromium
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Copy local environment file
+        run: cp .env.example .env
+      - name: Run Compose stack, bootstrap Admin and Playwright journeys
+        run: bash infra/scripts/run-e2e.sh
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          if-no-files-found: ignore
+
   generated:
     name: Contracts, design tokens and generated clients are in sync
     runs-on: ubuntu-latest

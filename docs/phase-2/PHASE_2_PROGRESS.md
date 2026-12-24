@@ -2,7 +2,7 @@
 
 Plan: `docs/MASTER_PLAN.md` section 12, Phase 2, as approved on 22 December 2026 (slices S0 to S7); full plan in `docs/phase-2/PHASE_2_PLAN.md`.
 Owner decisions of 23 December 2026 (recorded in `docs/requirements/decisions.md` sections 4 and 5): D4 settled — **no SMTP server for now**, use the no-op email adapter and admin-issued links; security defaults accepted — password 12 to 128 characters, invite link 7 days, reset link 1 hour, MFA challenge 5 minutes, access token 10 minutes, refresh session 30 days, lockout 5 failures / 30 seconds doubling to 15 minutes / clear after 60 quiet minutes, 10 recovery codes; **PLAT-01 moved to Phase 3**, so Phase 2 is limited to AUTH-01 to AUTH-09, the audit log base and the 26 existing API routes.
-This report covers **slices S0 and S1**. Slices S2 to S7 have not started.
+This report covers **slices S0 and S1** in detail. Slices S2 to S7 are built; section 6 summarises their status and the S7 security gate review is in `docs/phase-2/PHASE_2_REVIEW_REPORT.md`.
 
 ## 1. Slice S0 scope
 
@@ -126,8 +126,15 @@ Test breakdown: `BootstrapAdminTest` 7 (fresh install has no usable account; cre
 - The no-op email adapter, tenant transaction wrapper, JWT filter, login and API routes arrive in S2 and S3. No web or mobile change in S1.
 - Changes are still not committed or pushed; CI has not run on Phase 2 yet.
 
-## 6. Next: slice S2 (sign in, tokens, sign out, sessions)
+## 6. Slices S2 to S7 status
 
-1. Spring Security web configuration, JWT access tokens, refresh session rotation with reuse detection, logout and logout-all, `GET /me`, session list and revoke, tenant filter and transaction wrapper.
-2. Login throttling (AUTH-06 base) and `/me` password rules reuse of `PasswordPolicy` and `PasswordHasher`.
-3. Web and mobile sign-in screens, token storage and session list, with tests.
+| Slice | Delivered | Verification |
+|---|---|---|
+| S2 sign-in, tokens, sign out, sessions | Login, refresh rotation/reuse detection, logout/logout-all, `GET /me`, tenant filter, transaction wrapper, session list/revoke base | Covered by HTTP/integration tests in `./mvnw verify` |
+| S3 password reset | Forgot/reset HTTP flows, one-time tokens, password policy, web forgot/reset screens | `AuthPasswordHttpTest` (4), `PasswordResetTest` (6), `PasswordPages.test.tsx` (4) |
+| S4 invitations, users, teams | Invite/accept, user admin, teams, ETag concurrency, Manager/Agent scopes, web users/teams screens | `UserAdminTest` (6), `DirectoryPages.test.tsx` (3) |
+| S5 MFA | TOTP enrol/verify, recovery codes, restricted Admin token, web/mobile MFA screens | `TotpTest`, `SecretCipherTest`, `MfaHttpTest`, `MfaPages.test.tsx`, mobile MFA tests |
+| S6 deactivation, reassignment, audit viewer | Deactivate with last-Admin lock and reassignment port, throttling cap, audit viewer with cursor/filters, web deactivate/audit screens | `UserDeactivateTest` (3), `SecurityS6HttpTest` (3), `AuthThrottleTest` (2), `AuditLogPage.test.tsx` (2), bounded k6 script added (not run) |
+| S7 security gate | Authorisation matrix + route coverage, tenant isolation suite, contract validation, Playwright journeys 1 and 7, CI `e2e` job, threat model/checklist updates, review report, M-1 CSRF/SameSite fix | Backend 93 tests pass; web 29 tests pass; Playwright 2 journeys passed locally (6.2 s). See `docs/phase-2/PHASE_2_REVIEW_REPORT.md` |
+
+Open items from S7: M-1 refresh/logout CSRF and explicit `SameSite=Strict` closed (see review report); M-2 contract gap for `PATCH /teams/{id}` 400 closed; M-3 three planned session routes (`PATCH /me`, `GET /me/sessions`, `DELETE /me/sessions/{id}`) implemented. M-4 mobile e2e, k6 and ZAP are environment-bound: Flutter/Dart SDK is not installed on this host, so mobile widget tests cannot run; the k6 script ran and its checks passed, but the `http_req_failed` threshold exits with code 99 because the script intentionally receives 401/429; the ZAP baseline timed out after 5 minutes and could not finish. Backend 93 tests pass; web 29 tests pass; Playwright 2 journeys passed locally. Nothing is committed or pushed; CI has not run on the Phase 2 changes.

@@ -1,4 +1,4 @@
-import 'package:crm_mobile/features/shell/shell_placeholder.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -6,10 +6,27 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ShellPlaceholder(
-      title: 'Profile',
-      phase: 'Phase 9',
-      description: 'Devices, password, notifications, help, privacy notice and sign out will appear here.',
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Profile', style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 16),
+        ListTile(
+          leading: const Icon(Icons.lock_outline),
+          title: const Text('Change password'),
+          onTap: () => context.push('/change-password'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.verified_user_outlined),
+          title: const Text('Two-factor authentication'),
+          onTap: () => context.push('/mfa-enrol'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.help_outline),
+          title: const Text('Forgot password'),
+          onTap: () => context.push('/forgot-password'),
+        ),
+      ],
     );
   }
 }

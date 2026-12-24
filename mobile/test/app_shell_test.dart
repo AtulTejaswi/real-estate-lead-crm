@@ -49,14 +49,19 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: CrmApp()));
     await tester.pumpAndSettle();
 
-    for (final label in ['Leads', 'Follow-ups', 'Properties', 'Profile']) {
+    for (final label in ['Leads', 'Follow-ups', 'Properties']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
     }
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change password'), findsOneWidget);
+    expect(find.text('Forgot password'), findsOneWidget);
   });
 
-  testWidgets('sign-in shell shows disabled fields and the phase note', (
+  testWidgets('sign-in form has enabled fields and a forgot-password link', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -74,15 +79,12 @@ void main() {
         .widgetList<TextField>(find.byType(TextField))
         .toList();
     expect(fields, hasLength(3));
-    expect(fields.every((field) => field.enabled == false), isTrue);
+    expect(fields.where((field) => field.enabled == false), isEmpty);
 
-    final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Sign in'),
+    final button = tester.widget<ElevatedButton>(
+      find.widgetWithText(ElevatedButton, 'Sign in'),
     );
-    expect(button.onPressed, isNull);
-    expect(
-      find.textContaining('connect to the API in Phase 2'),
-      findsOneWidget,
-    );
+    expect(button.onPressed, isNotNull);
+    expect(find.text('Forgot password?'), findsOneWidget);
   });
 }

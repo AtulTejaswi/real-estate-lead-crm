@@ -1,0 +1,698 @@
+package com.example.crm.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.crm.shared.security.JwtService;
+import java.io.Reader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+import org.yaml.snakeyaml.Yaml;
+
+/**
+ * Phase 2 S7 authorisation matrix gate. Every implemented Spring route must have a matrix entry and
+ * an OpenAPI operation. Each route is checked for Admin, Manager and Agent. Each protected route is
+ * also checked for no token, malformed, expired, revoked, deactivated, suspended-tenant, MFA
+ * challenge and MFA-restricted identities. Scoped access covers self, team, unassigned, no-team and
+ * cross-tenant targets.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers(disabledWithoutDocker = true)
+class AuthorizationMatrixTest {
+
+    private static final String OWNER_PASSWORD = "crm_owner_test";
+    private static final String GOOD_PASSWORD = "correct horse battery staple 42";
+    private static final String OTHER_PASSWORD = "another long unique passphrase 77";
+
+    private static final UUID ORG_ID = UUID.fromString("11111111-1111-7111-8111-111111111111");
+    private static final UUID OTHER_ORG_ID = UUID.fromString("11111111-1111-7111-8111-111111111112");
+    private static final UUID SUSPENDED_ORG_ID = UUID.fromString("11111111-1111-7111-8111-111111111113");
+    private static final UUID TEAM_A = UUID.fromString("77777777-7777-7777-8777-777777777771");
+    private static final UUID TEAM_B = UUID.fromString("77777777-7777-7777-8777-777777777772");
+    private static final UUID EMPTY_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777773");
+    private static final UUID OTHER_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777774");
+
+    private static final UUID ADMIN_ID = UUID.fromString("22222222-2222-7222-8222-222222222201");
+    private static final UUID MANAGER_A_ID = UUID.fromString("22222222-2222-7222-8222-222222222202");
+    private static final UUID AGENT_A1_ID = UUID.fromString("22222222-2222-7222-8222-222222222203");
+    private static final UUID AGENT_A2_ID = UUID.fromString("22222222-2222-7222-8222-222222222204");
+    private static final UUID MANAGER_B_ID = UUID.fromString("22222222-2222-7222-8222-222222222205");
+    private static final UUID AGENT_B_ID = UUID.fromString("22222222-2222-7222-8222-222222222206");
+    private static final UUID PATCH_TARGET_ID = UUID.fromString("22222222-2222-7222-8222-222222222207");
+    private static final UUID ACTIVATE_TARGET_ID = UUID.fromString("22222222-2222-7222-8222-222222222208");
+    private static final UUID DEACTIVATE_TARGET_ID = UUID.fromString("22222222-2222-7222-8222-222222222209");
+    private static final UUID RESET_TARGET_ID = UUID.fromString("22222222-2222-7222-8222-222222222210");
+    private static final UUID DEACTIVATED_USER_ID = UUID.fromString("22222222-2222-7222-8222-222222222211");
+    private static final UUID OTHER_ADMIN_ID = UUID.fromString("22222222-2222-7222-8222-222222222212");
+    private static final UUID OTHER_TARGET_ID = UUID.fromString("22222222-2222-7222-8222-222222222213");
+    private static final UUID SUSPENDED_ADMIN_ID = UUID.fromString("22222222-2222-7222-8222-222222222214");
+    private static final UUID UNASSIGNED_AGENT_ID = UUID.fromString("22222222-2222-7222-8222-222222222215");
+    private static final UUID MANAGER_NO_TEAM_ID = UUID.fromString("22222222-2222-7222-8222-222222222216");
+
+    @Container
+    static PostgreSQLContainer<?> postgres =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:18")).withInitScript("db/test-roles.sql");
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> "crm_app");
+        registry.add("spring.datasource.password", () -> "crm_app_test");
+        registry.add("spring.flyway.user", () -> "crm_owner");
+        registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+    }
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    JwtService jwtService;
+
+    @Autowired
+    PasswordHasher passwordHasher;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    RequestMappingHandlerMapping handlerMapping;
+
+    @Value("${crm.auth.jwt-secret}")
+    String jwtSecret;
+
+    private final HttpClient http = HttpClient.newHttpClient();
+
+    private record Req(String path, String body, String ifMatch, String idempotencyKey, int expected) {}
+
+    private record RoleCase(String method, String template, Map<String, Req> byRole) {}
+
+    private record PublicCase(String method, String template, Req req) {}
+
+    @BeforeEach
+    void seed() {
+        String hash = passwordHasher.hash(GOOD_PASSWORD);
+        ownerExecute("TRUNCATE TABLE audit_event, auth_throttle, mfa_recovery_code, mfa_credential, one_time_token, "
+                + "refresh_session, user_role, user_account, team, organization CASCADE");
+        ownerExecute("""
+                INSERT INTO organization (id, name, slug, status) VALUES
+                    ('%s', 'Acme Realty', 'acme-realty', 'ACTIVE'),
+                    ('%s', 'Other Realty', 'other-realty', 'ACTIVE'),
+                    ('%s', 'Suspended Realty', 'suspended-realty', 'SUSPENDED')
+                """.formatted(ORG_ID, OTHER_ORG_ID, SUSPENDED_ORG_ID));
+        ownerExecute("""
+                INSERT INTO team (id, organization_id, name) VALUES
+                    ('%s', '%s', 'Team A'),
+                    ('%s', '%s', 'Team B'),
+                    ('%s', '%s', 'Empty Team'),
+                    ('%s', '%s', 'Other Team')
+                """.formatted(TEAM_A, ORG_ID, TEAM_B, ORG_ID, EMPTY_TEAM, ORG_ID, OTHER_TEAM, OTHER_ORG_ID));
+        ownerExecute("""
+                INSERT INTO user_account (id, organization_id, email, name, password_hash, status, team_id) VALUES
+                    ('%s', '%s', 'admin@acme.test', 'Asha Rao', '%s', 'ACTIVE', NULL),
+                    ('%s', '%s', 'manager-a@acme.test', 'Meera Nair', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'agent-a1@acme.test', 'Ravi Kumar', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'agent-a2@acme.test', 'Priya Menon', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'manager-b@acme.test', 'Kabir Shah', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'agent-b@acme.test', 'Neha Patel', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'patch-target@acme.test', 'Patch Target', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'activate-target@acme.test', 'Activate Target', '%s', 'DEACTIVATED', '%s'),
+                    ('%s', '%s', 'deactivate-target@acme.test', 'Deactivate Target', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'reset-target@acme.test', 'Reset Target', '%s', 'ACTIVE', '%s'),
+                    ('%s', '%s', 'deactivated@acme.test', 'Deactivated User', '%s', 'DEACTIVATED', '%s'),
+                    ('%s', '%s', 'other-admin@other.test', 'Other Admin', '%s', 'ACTIVE', NULL),
+                    ('%s', '%s', 'other-target@other.test', 'Other Target', '%s', 'ACTIVE', '%s')
+                """.formatted(
+                        ADMIN_ID,
+                        ORG_ID,
+                        hash,
+                        MANAGER_A_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        AGENT_A1_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        AGENT_A2_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        MANAGER_B_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_B,
+                        AGENT_B_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_B,
+                        PATCH_TARGET_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        ACTIVATE_TARGET_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        DEACTIVATE_TARGET_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_B,
+                        RESET_TARGET_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        DEACTIVATED_USER_ID,
+                        ORG_ID,
+                        hash,
+                        TEAM_A,
+                        OTHER_ADMIN_ID,
+                        OTHER_ORG_ID,
+                        hash,
+                        OTHER_TARGET_ID,
+                        OTHER_ORG_ID,
+                        hash,
+                        OTHER_TEAM));
+        ownerExecute("""
+                INSERT INTO user_account (id, organization_id, email, name, password_hash, status) VALUES
+                    ('%s', '%s', 'admin@suspended.test', 'Suspended Admin', '%s', 'ACTIVE'),
+                    ('%s', '%s', 'unassigned@acme.test', 'Unassigned Agent', '%s', 'ACTIVE'),
+                    ('%s', '%s', 'manager-no-team@acme.test', 'No Team Manager', '%s', 'ACTIVE')
+                """.formatted(
+                        SUSPENDED_ADMIN_ID,
+                        SUSPENDED_ORG_ID,
+                        hash,
+                        UNASSIGNED_AGENT_ID,
+                        ORG_ID,
+                        hash,
+                        MANAGER_NO_TEAM_ID,
+                        ORG_ID,
+                        hash));
+        ownerExecute("""
+                INSERT INTO user_role (organization_id, user_id, role_id)
+                SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'ADMIN'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'MANAGER'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'MANAGER'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'ADMIN'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'ADMIN'
+                """.formatted(
+                        ORG_ID, ADMIN_ID,
+                        ORG_ID, MANAGER_A_ID,
+                        ORG_ID, AGENT_A1_ID,
+                        ORG_ID, AGENT_A2_ID,
+                        ORG_ID, MANAGER_B_ID,
+                        ORG_ID, AGENT_B_ID,
+                        ORG_ID, PATCH_TARGET_ID,
+                        ORG_ID, ACTIVATE_TARGET_ID,
+                        ORG_ID, DEACTIVATE_TARGET_ID,
+                        ORG_ID, RESET_TARGET_ID,
+                        ORG_ID, DEACTIVATED_USER_ID,
+                        OTHER_ORG_ID, OTHER_ADMIN_ID,
+                        OTHER_ORG_ID, OTHER_TARGET_ID,
+                        SUSPENDED_ORG_ID, SUSPENDED_ADMIN_ID));
+        ownerExecute("""
+                INSERT INTO user_role (organization_id, user_id, role_id)
+                SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
+                UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'MANAGER'
+                """.formatted(ORG_ID, UNASSIGNED_AGENT_ID, ORG_ID, MANAGER_NO_TEAM_ID));
+    }
+
+    private static RoleCase same(
+            String method,
+            String template,
+            String path,
+            String body,
+            String ifMatch,
+            String idempotencyKey,
+            int admin,
+            int manager,
+            int agent) {
+        Map<String, Req> byRole = new LinkedHashMap<>();
+        byRole.put("ADMIN", new Req(path, body, ifMatch, idempotencyKey, admin));
+        byRole.put("MANAGER", new Req(path, body, ifMatch, idempotencyKey, manager));
+        byRole.put("AGENT", new Req(path, body, ifMatch, idempotencyKey, agent));
+        return new RoleCase(method, template, byRole);
+    }
+
+    private static List<RoleCase> protectedCases() {
+        List<RoleCase> cases = new ArrayList<>();
+        cases.add(same("GET", "/api/v1/users", "/api/v1/users?size=100", null, null, null, 200, 200, 403));
+        cases.add(same(
+                "POST",
+                "/api/v1/users",
+                "/api/v1/users",
+                "{\"email\":\"matrix-invite@acme.test\",\"name\":\"Matrix Invite\",\"role\":\"AGENT\",\"teamId\":\""
+                        + TEAM_A + "\"}",
+                null,
+                "matrix-idempotency-key-0001",
+                201,
+                403,
+                403));
+        cases.add(same("GET", "/api/v1/users/{id}", "/api/v1/users/" + AGENT_A2_ID, null, null, null, 200, 200, 404));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/users/{id}",
+                "/api/v1/users/" + PATCH_TARGET_ID,
+                "{\"name\":\"Matrix Patched\"}",
+                "\"0\"",
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/users/{id}/activate",
+                "/api/v1/users/" + ACTIVATE_TARGET_ID + "/activate",
+                null,
+                "\"0\"",
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/users/{id}/deactivate",
+                "/api/v1/users/" + DEACTIVATE_TARGET_ID + "/deactivate",
+                "{\"reassignToUserId\":null}",
+                "\"0\"",
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/users/{id}/reset-link",
+                "/api/v1/users/" + RESET_TARGET_ID + "/reset-link",
+                null,
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same("GET", "/api/v1/teams", "/api/v1/teams", null, null, null, 200, 200, 403));
+        cases.add(same(
+                "POST", "/api/v1/teams", "/api/v1/teams", "{\"name\":\"Matrix Team\"}", null, null, 201, 403, 403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/teams/{id}",
+                "/api/v1/teams/" + TEAM_B,
+                "{\"name\":\"Team B Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same("DELETE", "/api/v1/teams/{id}", "/api/v1/teams/" + EMPTY_TEAM, null, null, null, 204, 403, 403));
+        cases.add(same("GET", "/api/v1/audit-events", "/api/v1/audit-events", null, null, null, 200, 403, 403));
+        cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/me/password",
+                "/api/v1/me/password",
+                "{\"currentPassword\":\"wrong password\",\"newPassword\":\"" + OTHER_PASSWORD + "\"}",
+                null,
+                null,
+                400,
+                400,
+                400));
+        cases.add(same(
+                "POST",
+                "/api/v1/me/mfa",
+                "/api/v1/me/mfa",
+                "{\"action\":\"begin\",\"currentPassword\":\"wrong password\"}",
+                null,
+                null,
+                400,
+                400,
+                400));
+        return cases;
+    }
+
+    private static List<PublicCase> publicCases() {
+        List<PublicCase> cases = new ArrayList<>();
+        cases.add(new PublicCase(
+                "POST",
+                "/api/v1/auth/login",
+                new Req(
+                        "/api/v1/auth/login",
+                        "{\"organizationSlug\":\"acme-realty\",\"email\":\"agent-a1@acme.test\",\"password\":\""
+                                + GOOD_PASSWORD + "\"}",
+                        null,
+                        null,
+                        200)));
+        cases.add(new PublicCase(
+                "POST",
+                "/api/v1/auth/mfa/verify",
+                new Req("/api/v1/auth/mfa/verify", "{\"mfaToken\":\"\"}", null, null, 400)));
+        cases.add(
+                new PublicCase("POST", "/api/v1/auth/refresh", new Req("/api/v1/auth/refresh", "{}", null, null, 401)));
+        cases.add(new PublicCase("POST", "/api/v1/auth/logout", new Req("/api/v1/auth/logout", "{}", null, null, 204)));
+        cases.add(new PublicCase(
+                "POST", "/api/v1/auth/logout-all", new Req("/api/v1/auth/logout-all", "{}", null, null, 204)));
+        cases.add(new PublicCase(
+                "POST",
+                "/api/v1/auth/password/forgot",
+                new Req(
+                        "/api/v1/auth/password/forgot",
+                        "{\"organizationSlug\":\"acme-realty\",\"email\":\"nobody@acme.test\"}",
+                        null,
+                        null,
+                        202)));
+        cases.add(new PublicCase(
+                "POST",
+                "/api/v1/auth/password/reset",
+                new Req(
+                        "/api/v1/auth/password/reset",
+                        "{\"token\":\"invalid-token\",\"newPassword\":\"" + OTHER_PASSWORD + "\"}",
+                        null,
+                        null,
+                        400)));
+        cases.add(new PublicCase(
+                "POST",
+                "/api/v1/auth/invitations/accept",
+                new Req(
+                        "/api/v1/auth/invitations/accept",
+                        "{\"token\":\"invalid-token\",\"newPassword\":\"" + OTHER_PASSWORD + "\"}",
+                        null,
+                        null,
+                        400)));
+        return cases;
+    }
+
+    private static Set<String> matrixKeys(List<RoleCase> protectedRoutes, List<PublicCase> publicRoutes) {
+        Set<String> matrix = new LinkedHashSet<>();
+        for (RoleCase route : protectedRoutes) {
+            matrix.add(route.method() + " " + route.template());
+        }
+        for (PublicCase route : publicRoutes) {
+            matrix.add(route.method() + " " + route.template());
+        }
+        return matrix;
+    }
+
+    @Test
+    void everySpringRouteHasMatrixEntryAndOpenApiOperation() throws Exception {
+        List<RoleCase> protectedRoutes = protectedCases();
+        List<PublicCase> publicRoutes = publicCases();
+        Set<String> matrix = matrixKeys(protectedRoutes, publicRoutes);
+
+        Set<String> springRoutes = new LinkedHashSet<>();
+        for (Map.Entry<RequestMappingInfo, ?> entry :
+                handlerMapping.getHandlerMethods().entrySet()) {
+            RequestMappingInfo info = entry.getKey();
+            Set<RequestMethod> methods = info.getMethodsCondition().getMethods();
+            for (String pattern : info.getPatternValues()) {
+                if (!pattern.startsWith("/api/v1")) {
+                    continue;
+                }
+                for (RequestMethod method : methods) {
+                    springRoutes.add(method.name() + " " + pattern);
+                }
+            }
+        }
+        assertThat(springRoutes)
+                .as("Every implemented Spring route must have an entry in the use-case authorisation matrix")
+                .containsExactlyInAnyOrderElementsOf(matrix);
+
+        Map<?, ?> spec = loadOpenApi();
+        Map<?, ?> paths = (Map<?, ?>) spec.get("paths");
+        assertThat(paths).isNotNull();
+        for (String key : matrix) {
+            String[] parts = key.split(" ", 2);
+            String method = parts[0].toLowerCase(Locale.ROOT);
+            String path = parts[1].substring("/api/v1".length());
+            Object pathItem = paths.get(path);
+            assertThat(pathItem).as("OpenAPI path for " + key).isInstanceOf(Map.class);
+            assertThat(((Map<?, ?>) pathItem).containsKey(method))
+                    .as("OpenAPI operation for " + key)
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void everyProtectedRouteEnforcesAdminManagerAgentMatrix() throws Exception {
+        Map<String, String> tokens = Map.of(
+                "ADMIN", token(ADMIN_ID, ORG_ID, "ADMIN"),
+                "MANAGER", token(MANAGER_A_ID, ORG_ID, "MANAGER"),
+                "AGENT", token(AGENT_A1_ID, ORG_ID, "AGENT"));
+        for (RoleCase route : protectedCases()) {
+            String key = route.method() + " " + route.template();
+            for (String role : List.of("ADMIN", "MANAGER", "AGENT")) {
+                Req req = route.byRole().get(role);
+                HttpResponse<String> response = send(route.method(), req, tokens.get(role));
+                assertThat(response.statusCode())
+                        .as(key + " for " + role + " body=" + response.body())
+                        .isEqualTo(req.expected());
+                if (req.expected() == 403) {
+                    assertThat(response.body())
+                            .as(key + " for " + role + " problem body")
+                            .contains("\"code\":\"FORBIDDEN\"");
+                }
+            }
+        }
+        for (PublicCase route : publicCases()) {
+            String key = route.method() + " " + route.template();
+            HttpResponse<String> response = send(route.method(), route.req(), null);
+            assertThat(response.statusCode())
+                    .as(key + " without a token body=" + response.body())
+                    .isEqualTo(route.req().expected());
+        }
+    }
+
+    @Test
+    void everyProtectedRouteRejectsBadIdentityStates() throws Exception {
+        Map<String, String> badTokens = new LinkedHashMap<>();
+        badTokens.put("no token", null);
+        badTokens.put("malformed token", "not-a-jwt");
+        badTokens.put("expired token", expiredToken(ADMIN_ID, ORG_ID, "ADMIN"));
+        badTokens.put(
+                "revoked token version",
+                jwtService.generateAccessToken(ADMIN_ID, ORG_ID, "ADMIN", 7, UUID.randomUUID()));
+        badTokens.put("deactivated user", token(DEACTIVATED_USER_ID, ORG_ID, "AGENT"));
+        badTokens.put("suspended organisation", token(SUSPENDED_ADMIN_ID, SUSPENDED_ORG_ID, "ADMIN"));
+        badTokens.put("MFA challenge token", jwtService.generateMfaChallengeToken(ADMIN_ID, ORG_ID, UUID.randomUUID()));
+
+        for (RoleCase route : protectedCases()) {
+            String key = route.method() + " " + route.template();
+            Req req = route.byRole().get("ADMIN");
+            for (Map.Entry<String, String> entry : badTokens.entrySet()) {
+                HttpResponse<String> response = send(route.method(), req, entry.getValue());
+                assertThat(response.statusCode())
+                        .as(key + " with " + entry.getKey())
+                        .isEqualTo(401);
+                assertThat(response.body())
+                        .as(key + " with " + entry.getKey() + " problem body")
+                        .contains("\"code\":\"UNAUTHENTICATED\"");
+            }
+        }
+    }
+
+    @Test
+    void restrictedMfaTokenOnlyReachesEnrolmentAndLogoutRoutes() throws Exception {
+        String restricted = jwtService.generateAccessToken(ADMIN_ID, ORG_ID, "ADMIN", 0, UUID.randomUUID(), true);
+        Set<String> allowed = Set.of("GET /api/v1/me", "POST /api/v1/me/mfa");
+        for (RoleCase route : protectedCases()) {
+            String key = route.method() + " " + route.template();
+            Req req = route.byRole().get("ADMIN");
+            HttpResponse<String> response = send(route.method(), req, restricted);
+            if (allowed.contains(key)) {
+                assertThat(response.statusCode())
+                        .as(key + " with restricted token body=" + response.body())
+                        .isEqualTo(req.expected());
+            } else {
+                assertThat(response.statusCode())
+                        .as(key + " with restricted token")
+                        .isEqualTo(403);
+                assertThat(response.body()).as(key + " restricted problem body").contains("\"code\":\"MFA_REQUIRED\"");
+            }
+        }
+        HttpResponse<String> logout = send("POST", new Req("/api/v1/auth/logout", "{}", null, null, 204), restricted);
+        assertThat(logout.statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void scopedAccessFollowsSelfTeamAndCrossTenantRules() throws Exception {
+        String admin = token(ADMIN_ID, ORG_ID, "ADMIN");
+        String managerA = token(MANAGER_A_ID, ORG_ID, "MANAGER");
+        String managerNoTeam = token(MANAGER_NO_TEAM_ID, ORG_ID, "MANAGER");
+        String agentA1 = token(AGENT_A1_ID, ORG_ID, "AGENT");
+        String unassignedAgent = token(UNASSIGNED_AGENT_ID, ORG_ID, "AGENT");
+        String otherAdmin = token(OTHER_ADMIN_ID, OTHER_ORG_ID, "ADMIN");
+
+        // Agent: self only, whether assigned to a team or not.
+        assertStatus(200, "GET", "/api/v1/users/" + AGENT_A1_ID, null, null, agentA1);
+        assertStatus(404, "GET", "/api/v1/users/" + AGENT_A2_ID, null, null, agentA1);
+        assertStatus(200, "GET", "/api/v1/users/" + UNASSIGNED_AGENT_ID, null, null, unassignedAgent);
+        assertStatus(404, "GET", "/api/v1/users/" + AGENT_A1_ID, null, null, unassignedAgent);
+
+        // Manager: own team only, and unassigned users are out of scope.
+        assertStatus(200, "GET", "/api/v1/users/" + AGENT_A2_ID, null, null, managerA);
+        assertStatus(404, "GET", "/api/v1/users/" + AGENT_B_ID, null, null, managerA);
+        assertStatus(404, "GET", "/api/v1/users/" + UNASSIGNED_AGENT_ID, null, null, managerA);
+        HttpResponse<String> managerList = get("/api/v1/users?size=100", managerA);
+        assertThat(managerList.statusCode()).isEqualTo(200);
+        assertThat(managerList.body())
+                .contains("agent-a2@acme.test")
+                .doesNotContain("agent-b@acme.test", "unassigned@acme.test");
+        HttpResponse<String> managerTeams = get("/api/v1/teams", managerA);
+        assertThat(managerTeams.statusCode()).isEqualTo(200);
+        assertThat(managerTeams.body()).contains("Team A").doesNotContain("Team B", "Other Team");
+
+        // Manager without a team: no directory rows, no teams, no target access.
+        HttpResponse<String> noTeamList = get("/api/v1/users?size=100", managerNoTeam);
+        assertThat(noTeamList.statusCode()).isEqualTo(200);
+        assertThat(noTeamList.body())
+                .contains("\"totalElements\":0")
+                .doesNotContain("agent-a1@acme.test", "unassigned@acme.test");
+        HttpResponse<String> noTeamTeams = get("/api/v1/teams", managerNoTeam);
+        assertThat(noTeamTeams.statusCode()).isEqualTo(200);
+        assertThat(noTeamTeams.body()).isEqualTo("[]");
+        assertStatus(404, "GET", "/api/v1/users/" + AGENT_A2_ID, null, null, managerNoTeam);
+        assertStatus(404, "GET", "/api/v1/users/" + UNASSIGNED_AGENT_ID, null, null, managerNoTeam);
+
+        // Other tenant targets return 404 for every target-id route.
+        for (TargetReq req : crossTenantTargets(OTHER_TARGET_ID, OTHER_TEAM)) {
+            assertStatus(404, req.method(), req.path(), req.body(), req.ifMatch(), admin);
+        }
+
+        // Symmetric check: another tenant cannot read or change this tenant.
+        assertStatus(404, "GET", "/api/v1/users/" + ADMIN_ID, null, null, otherAdmin);
+        assertStatus(404, "DELETE", "/api/v1/teams/" + TEAM_A, null, null, otherAdmin);
+    }
+
+    private record TargetReq(String method, String path, String body, String ifMatch) {}
+
+    private static List<TargetReq> crossTenantTargets(UUID userId, UUID teamId) {
+        return List.of(
+                new TargetReq("GET", "/api/v1/users/" + userId, null, null),
+                new TargetReq("PATCH", "/api/v1/users/" + userId, "{\"name\":\"Hack\"}", "\"0\""),
+                new TargetReq("POST", "/api/v1/users/" + userId + "/activate", null, "\"0\""),
+                new TargetReq(
+                        "POST", "/api/v1/users/" + userId + "/deactivate", "{\"reassignToUserId\":null}", "\"0\""),
+                new TargetReq("POST", "/api/v1/users/" + userId + "/reset-link", null, null),
+                new TargetReq("PATCH", "/api/v1/teams/" + teamId, "{\"name\":\"Hack\"}", null),
+                new TargetReq("DELETE", "/api/v1/teams/" + teamId, null, null));
+    }
+
+    private void assertStatus(int expected, String method, String path, String body, String ifMatch, String bearer)
+            throws Exception {
+        HttpResponse<String> response = send(method, new Req(path, body, ifMatch, null, expected), bearer);
+        assertThat(response.statusCode())
+                .as(method + " " + path + " body=" + response.body())
+                .isEqualTo(expected);
+    }
+
+    private HttpResponse<String> get(String path, String bearer) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .GET();
+        if (bearer != null) {
+            builder.header("Authorization", "Bearer " + bearer);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> send(String method, Req req, String bearer) throws Exception {
+        HttpRequest.BodyPublisher publisher = req.body() == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(req.body());
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + req.path()));
+        if (req.body() != null) {
+            builder.header("Content-Type", "application/json");
+        }
+        if (bearer != null) {
+            builder.header("Authorization", "Bearer " + bearer);
+        }
+        if (req.ifMatch() != null) {
+            builder.header("If-Match", req.ifMatch());
+        }
+        if (req.idempotencyKey() != null) {
+            builder.header("Idempotency-Key", req.idempotencyKey());
+        }
+        builder.method(method, publisher);
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String token(UUID userId, UUID orgId, String role) {
+        return jwtService.generateAccessToken(userId, orgId, role, 0, UUID.randomUUID());
+    }
+
+    private String expiredToken(UUID userId, UUID orgId, String role) {
+        SecretKeySpec key = new SecretKeySpec(jwtSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        JwtEncoder encoder = NimbusJwtEncoder.withSecretKey(key).build();
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(userId.toString())
+                .issuer("crm-api")
+                .issuedAt(now.minusSeconds(7200))
+                .expiresAt(now.minusSeconds(3600))
+                .claim("org", orgId.toString())
+                .claim("role", role)
+                .claim("ver", 0)
+                .claim("sid", UUID.randomUUID().toString())
+                .claim("typ", "access")
+                .build();
+        return encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+    }
+
+    private Map<?, ?> loadOpenApi() throws Exception {
+        Path path = Path.of("..", "contracts", "openapi.yaml");
+        if (!Files.exists(path)) {
+            path = Path.of("contracts", "openapi.yaml");
+        }
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            return new Yaml().load(reader);
+        }
+    }
+
+    private void ownerExecute(String sql) {
+        try (Connection owner = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD);
+                Statement statement = owner.createStatement()) {
+            statement.execute(sql);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+}

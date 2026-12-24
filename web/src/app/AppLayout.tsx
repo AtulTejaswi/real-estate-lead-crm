@@ -1,4 +1,6 @@
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { getAccessToken, refresh, setAccessToken, validateSession } from '../api/auth';
 
 const NAV_ITEMS = [
   { to: '/home', label: 'Home' },
@@ -7,10 +9,58 @@ const NAV_ITEMS = [
   { to: '/visits', label: 'Visits' },
   { to: '/properties', label: 'Properties' },
   { to: '/reports', label: 'Reports' },
+  { to: '/users', label: 'Users' },
+  { to: '/teams', label: 'Teams' },
+  { to: '/audit', label: 'Audit log' },
   { to: '/settings', label: 'Settings' },
 ] as const;
 
+const PUBLIC_PATHS = new Set([
+  '/sign-in',
+  '/forgot-password',
+  '/reset-password',
+  '/accept-invitation',
+  '/mfa',
+  '/mfa-enrol',
+]);
+
 export function AppLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [readyPath, setReadyPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (PUBLIC_PATHS.has(location.pathname)) {
+      return;
+    }
+    let cancelled = false;
+    const ensureSession = async () => {
+      let valid: boolean;
+      if (getAccessToken()) {
+        valid = await validateSession();
+        if (!valid) {
+          setAccessToken(null);
+        }
+      } else {
+        valid = (await refresh()) !== null;
+      }
+      if (cancelled) {
+        return;
+      }
+      if (valid) {
+        setReadyPath(location.pathname);
+      } else {
+        void navigate('/sign-in', { replace: true });
+      }
+    };
+    void ensureSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname, navigate]);
+
+  const isReady = PUBLIC_PATHS.has(location.pathname) || readyPath === location.pathname;
+
   return (
     <>
       <a className="skip-link" href="#main">
@@ -46,7 +96,7 @@ export function AppLayout() {
             </ul>
           </nav>
           <main id="main" className="app-main" tabIndex={-1}>
-            <Outlet />
+            {isReady ? <Outlet /> : null}
           </main>
         </div>
       </div>

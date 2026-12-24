@@ -2,7 +2,7 @@
 
 Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, React web console for admins and managers, Spring Boot API, PostgreSQL. Goal: no enquiry is left without a next action.
 
-**Status: Phase 2 (tenancy, identity and access) in progress. Slices S0 (schema, database logins and row-level security harness) and S1 (first-run admin command and audit writer) are built; slice S2 (sign-in and sessions) has not started. Phase 1 is complete.**
+**Status: Phase 2 (tenancy, identity and access) slices S0 to S7 are built, including the S7 security gate and `docs/phase-2/PHASE_2_REVIEW_REPORT.md`. Open S7 items M-1 to M-4 are recorded there. Changes are not committed or pushed yet. Phase 1 is complete.**
 
 ## Repository map
 
@@ -18,7 +18,7 @@ Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, Reac
 | `infra/compose/docker-compose.yml` | Local stack: db, storage (SeaweedFS), clamav, api, web (nginx edge). |
 | `infra/nginx/local-web.conf` | Edge server block: SPA, `/api` proxy, `/actuator` blocked, security headers, rate limits. |
 | `infra/scripts/` | `validate_openapi.py`, `check-planted-secret.sh`, `check-licences.py`. |
-| `.github/workflows/ci.yml` | CI jobs: backend, web, mobile, generated files, security. |
+| `.github/workflows/ci.yml` | CI jobs: backend, web, mobile, e2e (Playwright journeys 1 and 7 on Compose), generated files, security. |
 | `docs/` | Requirements, design, security, privacy, ADRs, runbooks, phase reports. |
 | `CHANGELOG.md` | Change history. |
 
@@ -59,7 +59,7 @@ DB_MIGRATION_PASSWORD=change-me-local-only \
 
 - Health: `GET /actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness` (readiness includes the database). Only `health` and `info` are exposed.
 - Error format: RFC 9457 Problem Details with `traceId`; validation errors return 422 `validation_failed`.
-- The migration test (`FlywayMigrationTest`), the row-level security test (`RowLevelSecurityTest`) and the bootstrap integration test (`BootstrapAdminTest`) use Testcontainers and need a running Docker daemon. Without Docker they are skipped (reported as skipped, not passed).
+- The migration test (`FlywayMigrationTest`), the row-level security and isolation tests (`RowLevelSecurityTest`, `TenantIsolationTest`), the authorisation matrix (`AuthorizationMatrixTest`), contract validation (`ContractTest`) and the bootstrap integration test (`BootstrapAdminTest`) use Testcontainers and need a running Docker daemon. Without Docker they are skipped (reported as skipped, not passed).
 - First Admin (AUTH-02): a fresh install has no usable account. Create the first Admin once with the `bootstrap` profile. It refuses to run when an organisation already exists. The password is prompted twice on an interactive console, or read as the first line of stdin with `--password-stdin`. It is checked by the password rules (12 to 128 characters, common passwords blocked) and stored as Argon2id. The command runs without an HTTP server and exits 0 on success and 1 on failure.
 
 ```bash
@@ -120,6 +120,7 @@ CI runs all three and fails on a diff.
 | Backend format, Error Prone, tests, jar | `cd backend && ./mvnw -B -ntp verify` | `backend` |
 | Web format, lint, types, tests, build | `cd web && npm run format:check && npm run lint && npm run typecheck && npm test && npm run build` | `web` |
 | Mobile format, analyze, tests | `cd mobile && dart format --output=none --set-exit-if-changed lib test && flutter analyze && flutter test` | `mobile` |
+| Playwright journeys 1 and 7 | `bash infra/scripts/run-e2e.sh` (fresh isolated `crm-e2e` Compose stack on port 18080; needs `.env`, Docker and Playwright Chromium) | `e2e` |
 | Tokens, OpenAPI, generated clients | `python design/generate_tokens.py --check`, `python infra/scripts/validate_openapi.py`, regenerate steps above | `generated` |
 | Secret scan and planted-secret test | `bash infra/scripts/check-planted-secret.sh` (needs gitleaks 8.30.1 on `PATH` or `GITLEAKS_BIN`) | `security` |
 | Licence check (web) | `python infra/scripts/check-licences.py` (needs `web/node_modules`) | `security` |

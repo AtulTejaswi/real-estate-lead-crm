@@ -19,6 +19,7 @@ Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGP
 | `spring-boot-starter-test`, `spring-boot-starter-webmvc-test` | 4.2.1 | JUnit 5, AssertJ, Mockito, MockMvc tests | Apache-2.0 (starter); JUnit Jupiter EPL-2.0; AssertJ Apache-2.0 / Mockito MIT | Active | Review: JUnit EPL-2.0 (test scope only) |
 | `spring-boot-testcontainers`, `testcontainers-junit-jupiter`, `testcontainers-postgresql` | 2.0.5 (BOM) | Real PostgreSQL in tests | MIT | Active | Test scope only |
 | ArchUnit `archunit-junit5` | 1.5.1 | Module boundary tests | Apache-2.0 | Active | Test scope only |
+| Atlassian `openapi-request-validator-core` (formerly `swagger-request-validator-core`) | 3.0.0 | Validate real HTTP responses against `contracts/openapi.yaml` (`ContractTest`) | Apache-2.0 | Active | Test scope only; added in Phase 2 S7 |
 | Error Prone `error_prone_core` | 2.54.0 | Compile-time bug checks, `-Werror` | Apache-2.0 | Active | Compiler plugin, build only |
 | Spotless `spotless-maven-plugin` + Palantir Java Format | 3.12.0 | Format check in `verify` | Apache-2.0 | Active | Build only |
 | Maven Wrapper (`backend/mvnw`, `mvnw.cmd`) | Maven 3.9.16 | Pinned build tool | Apache-2.0 | Active | Wrapper scripts Apache-2.0 |
@@ -28,7 +29,7 @@ Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGP
 
 ## 2. Web (`web/package.json`)
 
-Installed packages checked by `infra/scripts/check-licences.py` (including nested `node_modules`): 314 total, 0 forbidden, 0 unknown, 4 review (all transitive build/test tooling, listed in section 6).
+Installed packages checked by `infra/scripts/check-licences.py` (including nested `node_modules`): 317 total, 313 allowed, 0 forbidden, 0 unknown, 4 review (all transitive build/test tooling, listed in section 6).
 
 | Dependency | Version | Purpose | Licence | Maintenance |
 |---|---|---|---|---|
@@ -45,6 +46,7 @@ Installed packages checked by `infra/scripts/check-licences.py` (including neste
 | `@testing-library/react`, `/dom`, `/jest-dom`, `/user-event` | 16.3.3 / 10.4.2 / 8.0.0 / 14.6.15 | Component tests | MIT | Active |
 | `@types/node`, `@types/react`, `@types/react-dom` | 26.6.12 / 19.3.4 / 19.3.0 | Type definitions | MIT | Active |
 | `@hey-api/openapi-ts` | 0.99.0 | Generate `web/src/api/generated` from OpenAPI | MIT | Active; dev only |
+| `@playwright/test` (and `playwright-core`) | 1.66.1 | Browser journeys 1 and 7 (`web/e2e`) | Apache-2.0 | Active; dev only; added in Phase 2 S7 |
 
 ## 3. Mobile (`mobile/pubspec.yaml`, `mobile/packages/crm_api/pubspec.yaml`)
 

@@ -1,15 +1,18 @@
+import 'package:crm_mobile/features/auth/forgot_password_screen.dart';
+import 'package:crm_mobile/features/auth/mfa_enrol_screen.dart';
+import 'package:crm_mobile/features/auth/mfa_screen.dart';
 import 'package:crm_mobile/features/auth/sign_in_screen.dart';
 import 'package:crm_mobile/features/followups/followups_screen.dart';
 import 'package:crm_mobile/features/home/home_screen.dart';
 import 'package:crm_mobile/features/leads/leads_screen.dart';
+import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
 import 'package:crm_mobile/features/shell/app_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Routes for the Phase 1 shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile.
-/// Auth redirects and deep links are added in Phase 2.
+/// Routes for the mobile shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile.
 GoRouter createAppRouter({String initialLocation = '/home'}) {
   return GoRouter(
     initialLocation: initialLocation,
@@ -17,6 +20,24 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
       GoRoute(
         path: '/sign-in',
         builder: (context, state) => const SignInScreen(),
+      ),
+      GoRoute(
+        path: '/mfa',
+        builder: (context, state) => MfaScreen(
+          mfaToken: state.extra is String ? state.extra! as String : '',
+        ),
+      ),
+      GoRoute(
+        path: '/mfa-enrol',
+        builder: (context, state) => const MfaEnrolScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/change-password',
+        builder: (context, state) => const ChangePasswordScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

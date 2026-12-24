@@ -30,6 +30,21 @@ spring:
     problemdetails:
       enabled: true
 
+crm:
+  auth:
+    jwt-secret: ${AUTH_JWT_SECRET:integration-test-jwt-secret-32-bytes-long!}
+    access-token-ttl-minutes: 10
+    cookie-secure: ${AUTH_COOKIE_SECURE:true}
+    web-base-url: ${WEB_BASE_URL:http://localhost:5173}
+    reset-link-ttl-minutes: 60
+    invitation-link-ttl-days: 7
+    mfa-encryption-key: ${MFA_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    lockout:
+      max-failures: 5
+      base-seconds: 30
+      max-seconds: 900
+      quiet-minutes: 60
+
 server:
   port: ${SERVER_PORT:8080}
   forward-headers-strategy: framework

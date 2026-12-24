@@ -8,6 +8,16 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - D4 settled: no SMTP server for now. Use the no-op email adapter; invite and admin reset links are returned once to the Admin. The SMTP adapter stays behind the same interface.
 - Security defaults accepted and recorded in `docs/requirements/decisions.md` section 4: password 12 to 128 characters, invite link 7 days, reset link 1 hour, MFA challenge 5 minutes, access token 10 minutes, refresh session 30 days, lockout 5 failures / 30 seconds doubling to 15 minutes / cleared after 60 quiet minutes, 10 recovery codes.
 - Phase 2 plan recorded in `docs/phase-2/PHASE_2_PLAN.md`.
+### Security gate (slice S7, 2026-12-24)
+- Added `AuthorizationMatrixTest`: Spring route coverage against the use-case matrix and OpenAPI; Admin/Manager/Agent; unauthenticated, malformed, expired, revoked, deactivated, suspended-organisation and MFA-restricted tokens; self/team/other-team/other-tenant scope.
+- Added `TenantIsolationTest`: tenant-scoped lists and audit, cross-tenant 404 on every target route, cross-tenant reassignee rejection, organisation-scoped login, raw `crm_app` zero rows without context, append-only audit.
+- Added `ContractTest` using `com.atlassian.oai:openapi-request-validator-core:3.0.0` to validate responses for all 23 implemented routes against `contracts/openapi.yaml`.
+- Added Playwright journeys 1 and 7 (`web/e2e/journeys.spec.ts`, `web/playwright.config.ts`, `web/e2e/totp.ts`), `@playwright/test` 1.66.1, `npm run test:e2e`, `infra/scripts/run-e2e.sh`, isolated `crm-e2e` Compose project on port 18080 and `infra/nginx/e2e-web.conf`; added CI `e2e` job.
+- Added web session guard in `AppLayout`: validates `/me` or refreshes before protected pages render; 401/failed refresh redirects to `/sign-in`.
+- Updated threat model, security checklist, permission matrix section 4, dependency register, README and progress report; added `docs/phase-2/PHASE_2_REVIEW_REPORT.md`.
+- Fixed from S7 findings: `POST /auth/logout` 500 on an existing refresh token (now updates the session row instead of inserting); logout/logout-all now 204; filter 401/403 responses are RFC 9457 Problem Details; team name validation returns 400 for POST /teams.
+- M-1 closed: refresh/logout CSRF and explicit `SameSite=Strict` enforced and tested (`WebSessionCsrfTest`, `ContractTest` CSRF 401 cases, Playwright journeys 1 and 7). Open from S7: `PATCH /teams/{id}` 400 contract gap (M-2), `PATCH /me`, `GET /me/sessions`, `DELETE /me/sessions/{id}` not implemented (M-3), mobile e2e/k6/ZAP not run (M-4).
+
 ### Added (slice S1, 2026-12-23)
 - AUTH-02 first-admin command: `BootstrapAdminService` creates the organisation, the first Admin (`ACTIVE`, MFA required), the `ADMIN` role and a `SYSTEM` audit event in one transaction, and refuses to run when an organisation exists. `BootstrapAdminRunner` is active with `--spring.profiles.active=bootstrap` and reads required options plus `--password-stdin`; `application-bootstrap.yml` runs without an HTTP server on the migration login and exits with the runner's code.
 - Audit base: `AuditEvent`/`AuditEventWriter` contract in `shared.audit` and `JdbcAuditEventWriter` in the audit module, writing on the caller's transaction with no secrets or contact details in details.

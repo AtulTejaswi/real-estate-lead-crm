@@ -151,6 +151,15 @@ Key: **A** = Admin (all in org), **M** = Manager (team + unassigned), **G** = Ag
 | `POST /platform/v1/organizations`, `GET /organizations`, `POST /organizations/{id}/suspend`, `/resume` | O | Audited. No lead PII in any response |
 | `POST /platform/v1/support-grants` | O, with written consent recorded | Time-limited, audited; every data view while active is logged |
 
-## 4. Test plan for this matrix (Phase 2 gate)
+## 4. Test plan and Phase 2 S7 status
 
-Parameterised suite builds, for every route: {Admin, Manager, Agent} x {own record, teammate record, other-team record, unassigned record, other-tenant record} plus unauthenticated, expired token, revoked token, wrong-role, deactivated user, suspended org. Expected results come from section 3. The CI route-coverage check compares Spring request mappings with the OpenAPI spec and with this table.
+Parameterised suite builds, for every implemented route: {Admin, Manager, Agent} x {own record, teammate record, other-team record, unassigned record, other-tenant record} plus unauthenticated, expired token, revoked token, wrong-role, deactivated user, suspended organisation and MFA-restricted token. Expected results come from section 3. The route-coverage test compares Spring request mappings with this matrix and with `contracts/openapi.yaml`.
+
+Implemented in Phase 2 S7 (2026-12-24):
+
+- `backend/src/test/java/com/example/crm/identity/AuthorizationMatrixTest.java`: route coverage against Spring mappings and OpenAPI; Admin/Manager/Agent matrix; unauthenticated, malformed, expired, revoked, deactivated-user, suspended-organisation and MFA-restricted identities; self/team/other-team/other-tenant checks.
+- `backend/src/test/java/com/example/crm/tenant/TenantIsolationTest.java`: list and audit tenant scope, cross-tenant ids return 404 on every target route, cross-tenant reassignee rejected, login organisation scope, raw `crm_app` queries see zero rows without context, append-only audit.
+- `backend/src/test/java/com/example/crm/identity/ContractTest.java`: validates real responses for every implemented route against `contracts/openapi.yaml` with Atlassian `openapi-request-validator-core`.
+- `web/e2e/journeys.spec.ts`: Playwright journeys 1 and 7 on the Compose stack, run by the CI `e2e` job through `infra/scripts/run-e2e.sh`.
+
+Scope note: 23 of the 26 planned Phase 2 routes are implemented and covered. `PATCH /me`, `GET /me/sessions` and `DELETE /me/sessions/{id}` are in the contract and section 3 but are not implemented in Phase 2. The route-coverage test fails when a Spring route lacks a matrix entry or an OpenAPI operation; it does not fail for contract operations that are not implemented yet. Phase 3+ contract paths are outside the Phase 2 gate. The gap is recorded in `docs/phase-2/PHASE_2_REVIEW_REPORT.md`.

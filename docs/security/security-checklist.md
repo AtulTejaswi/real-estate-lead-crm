@@ -8,11 +8,11 @@ ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 
 
 | # | Control | Phase | Planned evidence | Status |
 |---|---|---|---|---|
-| S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0) |
+| S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0); updated for Phase 2 S7 (section 7) |
 | S-02 | Server-side validation; parameterised queries only | 2-3 | Bean validation + unit tests; sort/filter allow-list; SAST | Open |
-| S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Open |
+| S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Phase 2: matrix, isolation and route-coverage tests pass for 23 implemented routes; 3 planned session routes pending (section 7) |
 | S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2 | Nginx config tests, ZAP baseline, header test | Open |
-| S-05 | Rate and request-size limits at Nginx and application | 2 | Nginx config, app throttling tests, k6 | Open |
+| S-05 | Rate and request-size limits at Nginx and application | 2 | Nginx config, app throttling tests, k6 | Phase 2: Nginx limits and throttling tests done; bounded k6 script added but not run (section 7) |
 | S-06 | Secrets outside Git; secret scanning; key rotation documented | 1 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Open |
 | S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Open |
 | S-08 | Logs exclude passwords, tokens and contact details | 2 | Log redaction allow-list + log-scan test | Open |
@@ -90,3 +90,17 @@ ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 
 ## 6. CI gates to add in Phase 1
 
 Formatting and lint (Spotless, Error Prone, ESLint, `tsc`, `flutter analyze`), unit + integration (Testcontainers), architecture (Modulith/ArchUnit), mutation (PIT on permission/pipeline/metric code), API contract (openapi diff, Schemathesis), authorisation route coverage, tenant isolation suite, web component + Playwright, mobile widget/golden, accessibility (axe), licence check, gitleaks, OSV-Scanner, Trivy, SBOM, migration test (empty + upgrade), mobile build on macOS runner.
+
+## 7. Phase 2 S7 security gate review (2026-12-24)
+
+This is a working-status update, not a compliance claim. Evidence from the repository at the S7 review:
+
+| Gate item | Evidence | Status |
+|---|---|---|
+| Full authorisation matrix and route coverage | `AuthorizationMatrixTest`: Spring routes under `/api/v1` match the matrix and OpenAPI; Admin/Manager/Agent plus unauthenticated, malformed, expired, revoked, deactivated, suspended-organisation, MFA-challenge and MFA-restricted identities; 403 bodies carry `code: FORBIDDEN`; self/team/unassigned/no-team/other-team/other-tenant checks | Pass |
+| Tenant isolation suite | `TenantIsolationTest`: tenant-scoped lists and audit, cross-tenant target ids return 404 on every target route in both directions, cross-tenant reassignee rejected, login organisation-scoped, raw `crm_app` zero rows in all 8 RLS tables without context (table list read from `pg_class`), append-only audit checked in separate transactions with row count/content unchanged; `RowLevelSecurityTest` retained | Pass |
+| Contract validation | `ContractTest` validates real responses for every implemented route against `contracts/openapi.yaml` using `openapi-request-validator-core` 3.0.0 | Pass |
+| Playwright journeys 1 and 7 | `web/e2e/journeys.spec.ts` on Compose stack; CI job `e2e` via `infra/scripts/run-e2e.sh`; e2e edge config `infra/nginx/e2e-web.conf` | Local run recorded in `docs/phase-2/PHASE_2_REVIEW_REPORT.md`; CI job added, not yet run on GitHub |
+| Web session cutoff on revocation | `AppLayout` validates `/me` with the in-memory token and refreshes when the token is absent; 401 redirects to `/sign-in`; journey 7 checks cutoff with the live access token and with the revoked refresh session; `App.test.tsx` | Pass |
+| Threat model update | `docs/security/threat-model.md` section 4, Phase 2 S7 review update | Done |
+| Open findings | M-1 refresh/logout CSRF and `SameSite=Strict` enforced and tested (closed); M-2 contract gap for PATCH /teams 400 closed; M-3 three planned session routes implemented; M-4 mobile e2e, k6 and ZAP environment-bound (Flutter/Dart not installed, k6 ran with expected threshold exit code, ZAP baseline timed out) | M-1 closed; M-2 closed; M-3 closed; see `docs/phase-2/PHASE_2_REVIEW_REPORT.md` |
