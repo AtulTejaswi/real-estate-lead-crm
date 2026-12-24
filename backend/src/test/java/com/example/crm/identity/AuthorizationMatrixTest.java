@@ -347,6 +347,9 @@ class AuthorizationMatrixTest {
                 403));
         cases.add(same("DELETE", "/api/v1/teams/{id}", "/api/v1/teams/" + EMPTY_TEAM, null, null, null, 204, 403, 403));
         cases.add(same("GET", "/api/v1/audit-events", "/api/v1/audit-events", null, null, null, 200, 403, 403));
+        cases.add(same("GET", "/api/v1/leads", "/api/v1/leads", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST", "/api/v1/leads", "/api/v1/leads", "{\"name\":\"Matrix Lead\"}", null, null, 201, 201, 201));
         cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
         cases.add(same(
                 "POST",

@@ -283,9 +283,12 @@ class TenantIsolationTest {
                 .as("every tenant table with row level security must be checked for zero rows")
                 .containsExactlyInAnyOrder(
                         "audit_event",
+                        "lead",
+                        "lead_source",
                         "mfa_credential",
                         "mfa_recovery_code",
                         "one_time_token",
+                        "pipeline_stage",
                         "refresh_session",
                         "team",
                         "user_account",
