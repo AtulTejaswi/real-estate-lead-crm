@@ -2,7 +2,7 @@
 
 Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, React web console for admins and managers, Spring Boot API, PostgreSQL. Goal: no enquiry is left without a next action.
 
-**Status: Phase 2 (tenancy, identity and access) slices S0 to S7 are built, including the S7 security gate and `docs/phase-2/PHASE_2_REVIEW_REPORT.md`. Open S7 items M-1 to M-4 are recorded there. Changes are not committed or pushed yet. Phase 1 is complete.**
+**Status: Phase 2 (tenancy, identity and access) slices S0 to S7 are complete. All M-1 to M-4 items are addressed: M-1 CSRF/SameSite closed; M-2 400 contract gap closed; M-3 session routes implemented; M-4 mobile/k6/ZAP environment-bound. Commit `75e7c21` on `main` and tag `v2.0.0` mark Phase 2 complete. Phase 1 is complete. Phase 3 (pipeline, leads, follow-ups) may now begin.**
 
 ## Repository map
 
