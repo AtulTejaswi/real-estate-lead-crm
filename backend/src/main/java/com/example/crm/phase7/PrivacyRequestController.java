@@ -28,12 +28,14 @@ public class PrivacyRequestController {
     }
 
     @GetMapping("/org/{orgId}/status/{status}")
-    public ResponseEntity<List<PrivacyRequest>> findByOrgAndStatus(@PathVariable UUID orgId, @PathVariable String status) {
+    public ResponseEntity<List<PrivacyRequest>> findByOrgAndStatus(
+            @PathVariable UUID orgId, @PathVariable String status) {
         return ResponseEntity.ok(service.findByOrganizationIdAndStatus(orgId, status));
     }
 
     @GetMapping("/subject/{subjectId}/type/{subjectType}")
-    public ResponseEntity<PrivacyRequest> findBySubject(@PathVariable UUID subjectId, @PathVariable String subjectType) {
+    public ResponseEntity<PrivacyRequest> findBySubject(
+            @PathVariable UUID subjectId, @PathVariable String subjectType) {
         return ResponseEntity.ok(service.findBySubjectIdAndType(subjectId, subjectType));
     }
 

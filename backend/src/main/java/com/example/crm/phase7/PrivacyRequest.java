@@ -1,9 +1,10 @@
 package com.example.crm.phase7;
 
+import com.example.crm.shared.id.Uuids;
 import jakarta.persistence.*;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -52,7 +53,13 @@ public class PrivacyRequest {
     /** Default constructor – JPA requires a no‑arg constructor. */
     public PrivacyRequest() {}
 
-    public PrivacyRequest(UUID organizationId, String requestType, String subjectType, UUID subjectId, String status, UUID createdBy) {
+    public PrivacyRequest(
+            UUID organizationId,
+            String requestType,
+            String subjectType,
+            UUID subjectId,
+            String status,
+            UUID createdBy) {
         this.organizationId = organizationId;
         this.requestType = requestType;
         this.subjectType = subjectType;
@@ -81,39 +88,99 @@ public class PrivacyRequest {
 
     // --- getters and setters ---------------------------------------------------
 
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
+    public UUID getId() {
+        return id;
+    }
 
-    public UUID getOrganizationId() { return organizationId; }
-    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
+    public void setId(UUID id) {
+        this.id = id;
+    }
 
-    public String getRequestType() { return requestType; }
-    public void setRequestType(String requestType) { this.requestType = requestType; }
+    public UUID getOrganizationId() {
+        return organizationId;
+    }
 
-    public String getSubjectType() { return subjectType; }
-    public void setSubjectType(String subjectType) { this.subjectType = subjectType; }
+    public void setOrganizationId(UUID organizationId) {
+        this.organizationId = organizationId;
+    }
 
-    public UUID getSubjectId() { return subjectId; }
-    public void setSubjectId(UUID subjectId) { this.subjectId = subjectId; }
+    public String getRequestType() {
+        return requestType;
+    }
 
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public void setRequestType(String requestType) {
+        this.requestType = requestType;
+    }
 
-    public Instant getRequestedAt() { return requestedAt; }
-    public void setRequestedAt(Instant requestedAt) { this.requestedAt = requestedAt; }
+    public String getSubjectType() {
+        return subjectType;
+    }
 
-    public Instant getResolvedAt() { return resolvedAt; }
-    public void setResolvedAt(Instant resolvedAt) { this.resolvedAt = resolvedAt; }
+    public void setSubjectType(String subjectType) {
+        this.subjectType = subjectType;
+    }
 
-    public UUID getResolvedBy() { return resolvedBy; }
-    public void setResolvedBy(UUID resolvedBy) { this.resolvedBy = resolvedBy; }
+    public UUID getSubjectId() {
+        return subjectId;
+    }
 
-    public String getRequestData() { return requestData; }
-    public void setRequestData(String requestData) { this.requestData = requestData; }
+    public void setSubjectId(UUID subjectId) {
+        this.subjectId = subjectId;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getStatus() {
+        return status;
+    }
 
-    public UUID getCreatedBy() { return createdBy; }
-    public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public Instant getRequestedAt() {
+        return requestedAt;
+    }
+
+    public void setRequestedAt(Instant requestedAt) {
+        this.requestedAt = requestedAt;
+    }
+
+    public Instant getResolvedAt() {
+        return resolvedAt;
+    }
+
+    public void setResolvedAt(Instant resolvedAt) {
+        this.resolvedAt = resolvedAt;
+    }
+
+    public UUID getResolvedBy() {
+        return resolvedBy;
+    }
+
+    public void setResolvedBy(UUID resolvedBy) {
+        this.resolvedBy = resolvedBy;
+    }
+
+    public String getRequestData() {
+        return requestData;
+    }
+
+    public void setRequestData(String requestData) {
+        this.requestData = requestData;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public UUID getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
 }

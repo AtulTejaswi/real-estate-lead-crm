@@ -28,7 +28,8 @@ public class ReportDefController {
     }
 
     @GetMapping("/org/{orgId}/public/{isPublic}")
-    public ResponseEntity<List<ReportDef>> findByOrgAndPublic(@PathVariable UUID orgId, @PathVariable boolean isPublic) {
+    public ResponseEntity<List<ReportDef>> findByOrgAndPublic(
+            @PathVariable UUID orgId, @PathVariable boolean isPublic) {
         return ResponseEntity.ok(service.findByOrganizationIdAndIsPublic(orgId, isPublic));
     }
 

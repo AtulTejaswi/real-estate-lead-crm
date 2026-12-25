@@ -1,5 +1,6 @@
 package com.example.crm.phase7;
 
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -11,5 +12,5 @@ public interface PrivacyRequestRepository extends JpaRepository<PrivacyRequest, 
     java.util.List<PrivacyRequest> findByOrganizationIdAndStatus(UUID organizationId, String status);
 
     /** Find privacy request by subject. */
-    PrivacyRequest findBySubjectIdAndType(UUID subjectId, String subjectType);
+    PrivacyRequest findBySubjectIdAndSubjectType(UUID subjectId, String subjectType);
 }

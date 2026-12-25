@@ -16,6 +16,12 @@ import { HomePage } from '../features/home/HomePage';
 import { VisitsPage } from '../features/visits/VisitsPage';
 import { PropertiesPage, ReportsPage, SettingsPage } from '../features/shell/ShellPages';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
+import {
+  ImportExportPage,
+  PrivacyRequestsPage,
+  ReportDefsPage,
+  RetentionJobsPage,
+} from '../features/phase7/Phase7Pages';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -41,6 +47,10 @@ export const routes: RouteObject[] = [
       { path: 'visits', element: <VisitsPage /> },
       { path: 'properties', element: <PropertiesPage /> },
       { path: 'properties/:id', element: <PropertyDetailPage /> },
+      { path: 'export-jobs', element: <ImportExportPage /> },
+      { path: 'report-defs', element: <ReportDefsPage /> },
+      { path: 'privacy-requests', element: <PrivacyRequestsPage /> },
+      { path: 'retention-jobs', element: <RetentionJobsPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },

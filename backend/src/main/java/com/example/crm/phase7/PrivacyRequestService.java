@@ -30,7 +30,7 @@ public class PrivacyRequestService {
     }
 
     public PrivacyRequest findBySubjectIdAndType(UUID subjectId, String subjectType) {
-        return repository.findBySubjectIdAndType(subjectId, subjectType);
+        return repository.findBySubjectIdAndSubjectType(subjectId, subjectType);
     }
 
     public PrivacyRequest updateStatus(UUID id, String newStatus) {

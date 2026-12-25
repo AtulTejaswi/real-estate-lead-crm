@@ -28,7 +28,8 @@ public class RetentionJobController {
     }
 
     @GetMapping("/org/{orgId}/status/{status}")
-    public ResponseEntity<List<RetentionJob>> findByOrgAndStatus(@PathVariable UUID orgId, @PathVariable String status) {
+    public ResponseEntity<List<RetentionJob>> findByOrgAndStatus(
+            @PathVariable UUID orgId, @PathVariable String status) {
         return ResponseEntity.ok(service.findByOrganizationIdAndStatus(orgId, status));
     }
 

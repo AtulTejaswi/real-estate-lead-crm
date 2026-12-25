@@ -33,10 +33,6 @@ public class ExportJobService {
         return repository.findByLeadId(leadId);
     }
 
-    public List<ExportJob> allByOrganization(UUID organizationId) {
-        return repository.allByOrganization(organizationId); // custom query via @Query could be added later
-    }
-
     public ExportJob updateStatus(UUID id, String newStatus) {
         Optional<ExportJob> opt = repository.findById(id);
         if (opt.isPresent()) {

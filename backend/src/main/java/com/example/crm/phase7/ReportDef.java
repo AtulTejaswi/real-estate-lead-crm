@@ -1,9 +1,10 @@
 package com.example.crm.phase7;
 
+import com.example.crm.shared.id.Uuids;
 import jakarta.persistence.*;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -49,7 +50,14 @@ public class ReportDef {
     /** Default constructor – JPA requires a no‑arg constructor. */
     public ReportDef() {}
 
-    public ReportDef(UUID organizationId, String name, String description, String type, String definitionJson, boolean isPublic, UUID createdBy) {
+    public ReportDef(
+            UUID organizationId,
+            String name,
+            String description,
+            String type,
+            String definitionJson,
+            boolean isPublic,
+            UUID createdBy) {
         this.organizationId = organizationId;
         this.name = name;
         this.description = description;
@@ -75,36 +83,91 @@ public class ReportDef {
 
     // --- getters and setters ---------------------------------------------------
 
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
+    public UUID getId() {
+        return id;
+    }
 
-    public UUID getOrganizationId() { return organizationId; }
-    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
+    public void setId(UUID id) {
+        this.id = id;
+    }
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+    public UUID getOrganizationId() {
+        return organizationId;
+    }
 
-    public String getDescription() { return description; }
-    public void setDescription(String description) { this.description = description; }
+    public void setOrganizationId(UUID organizationId) {
+        this.organizationId = organizationId;
+    }
 
-    public String getType() { return type; }
-    public void setType(String type) { this.type = type; }
+    public String getName() {
+        return name;
+    }
 
-    public String getDefinitionJson() { return definitionJson; }
-    public void setDefinitionJson(String definitionJson) { this.definitionJson = definitionJson; }
+    public void setName(String name) {
+        this.name = name;
+    }
 
-    public boolean isPublic() { return isPublic; }
-    public void setPublic(boolean aPublic) { isPublic = aPublic; }
+    public String getDescription() {
+        return description;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public void setDescription(String description) {
+        this.description = description;
+    }
 
-    public UUID getCreatedBy() { return createdBy; }
-    public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
+    public String getType() {
+        return type;
+    }
 
-    public Instant getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public void setType(String type) {
+        this.type = type;
+    }
 
-    public UUID getUpdatedBy() { return updatedBy; }
-    public void setUpdatedBy(UUID updatedBy) { this.updatedBy = updatedBy; }
+    public String getDefinitionJson() {
+        return definitionJson;
+    }
+
+    public void setDefinitionJson(String definitionJson) {
+        this.definitionJson = definitionJson;
+    }
+
+    public boolean isPublic() {
+        return isPublic;
+    }
+
+    public void setPublic(boolean aPublic) {
+        isPublic = aPublic;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public UUID getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public UUID getUpdatedBy() {
+        return updatedBy;
+    }
+
+    public void setUpdatedBy(UUID updatedBy) {
+        this.updatedBy = updatedBy;
+    }
 }

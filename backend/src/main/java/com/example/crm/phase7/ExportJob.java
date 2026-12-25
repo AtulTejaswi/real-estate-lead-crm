@@ -1,9 +1,10 @@
 package com.example.crm.phase7;
 
+import com.example.crm.shared.id.Uuids;
 import jakarta.persistence.*;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -49,7 +50,8 @@ public class ExportJob {
     /** Default constructor – JPA requires a no‑arg constructor. */
     public ExportJob() {}
 
-    public ExportJob(UUID organizationId, UUID leadId, UUID reportDefId, String filePath, String fileType, UUID createdBy) {
+    public ExportJob(
+            UUID organizationId, UUID leadId, UUID reportDefId, String filePath, String fileType, UUID createdBy) {
         this.organizationId = organizationId;
         this.leadId = leadId;
         this.reportDefId = reportDefId;
@@ -75,36 +77,91 @@ public class ExportJob {
 
     // --- getters and setters ---------------------------------------------------
 
-    public UUID getId() { return id; }
-    public void setId(UUID id) { this.id = id; }
+    public UUID getId() {
+        return id;
+    }
 
-    public UUID getOrganizationId() { return organizationId; }
-    public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }
+    public void setId(UUID id) {
+        this.id = id;
+    }
 
-    public UUID getLeadId() { return leadId; }
-    public void setLeadId(UUID leadId) { this.leadId = leadId; }
+    public UUID getOrganizationId() {
+        return organizationId;
+    }
 
-    public UUID getReportDefId() { return reportDefId; }
-    public void setReportDefId(UUID reportDefId) { this.reportDefId = reportDefId; }
+    public void setOrganizationId(UUID organizationId) {
+        this.organizationId = organizationId;
+    }
 
-    public String getFilePath() { return filePath; }
-    public void setFilePath(String filePath) { this.filePath = filePath; }
+    public UUID getLeadId() {
+        return leadId;
+    }
 
-    public String getFileType() { return fileType; }
-    public void setFileType(String fileType) { this.fileType = fileType; }
+    public void setLeadId(UUID leadId) {
+        this.leadId = leadId;
+    }
 
-    public String getStatus() { return status; }
-    public void setStatus(String status) { this.status = status; }
+    public UUID getReportDefId() {
+        return reportDefId;
+    }
 
-    public Instant getCreatedAt() { return createdAt; }
-    public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public void setReportDefId(UUID reportDefId) {
+        this.reportDefId = reportDefId;
+    }
 
-    public UUID getCreatedBy() { return createdBy; }
-    public void setCreatedBy(UUID createdBy) { this.createdBy = createdBy; }
+    public String getFilePath() {
+        return filePath;
+    }
 
-    public Instant getCompletedAt() { return completedAt; }
-    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public void setFilePath(String filePath) {
+        this.filePath = filePath;
+    }
 
-    public String getErrorMessage() { return errorMessage; }
-    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public String getFileType() {
+        return fileType;
+    }
+
+    public void setFileType(String fileType) {
+        this.fileType = fileType;
+    }
+
+    public String getStatus() {
+        return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public UUID getCreatedBy() {
+        return createdBy;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
+    }
+
+    public void setCompletedAt(Instant completedAt) {
+        this.completedAt = completedAt;
+    }
+
+    public String getErrorMessage() {
+        return errorMessage;
+    }
+
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
+    }
 }
