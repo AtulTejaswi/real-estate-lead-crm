@@ -377,6 +377,109 @@ class ExportImportHttpTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    void importFiftyThousandRowsInBackgroundChecksCountsAndErrorFile() throws Exception {
+        String admin = token(ADMIN_ID, ORG_ID, "ADMIN");
+        int goodRows = 49_990;
+        int invalidRows = 5;
+        int duplicateRows = 5;
+        int totalRows = goodRows + invalidRows + duplicateRows;
+        assertThat(totalRows).isEqualTo(50_000);
+
+        StringBuilder csv = new StringBuilder(totalRows * 26);
+        csv.append("Full Name,Mobile\r\n");
+        for (int i = 0; i < goodRows; i++) {
+            csv.append("Lead ").append(i).append(',').append(9000000000L + i).append("\r\n");
+        }
+        for (int i = 0; i < invalidRows; i++) {
+            // Row has a valid phone but no name: one validation error per row.
+            csv.append(",98").append(String.format("%08d", i)).append("\r\n");
+        }
+        for (int i = 0; i < duplicateRows; i++) {
+            // Same phone as good row i: duplicate of an existing lead in this file.
+            csv.append("Duplicate ")
+                    .append(i)
+                    .append(',')
+                    .append(9000000000L + i)
+                    .append("\r\n");
+        }
+        String body = csv.toString();
+
+        long uploadStart = System.nanoTime();
+        HttpResponse<String> uploaded = uploadCsv(admin, body, "import-50k-key-000001");
+        assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(201);
+        assertThat(uploaded.body()).contains("\"status\":\"UPLOADED\"").contains("\"totalRows\":50000");
+        String importId = extractField(uploaded.body(), "id");
+        long uploadMs = (System.nanoTime() - uploadStart) / 1_000_000;
+
+        HttpResponse<String> mapped = call(
+                "POST",
+                "/api/v1/imports/" + importId + "/mapping",
+                "{\"columnMapping\":{\"Full Name\":\"name\",\"Mobile\":\"phone\"}}",
+                admin,
+                null);
+        assertThat(mapped.statusCode()).as(mapped.body()).isEqualTo(200);
+
+        long validateStart = System.nanoTime();
+        HttpResponse<String> validated = call("POST", "/api/v1/imports/" + importId + "/validate", null, admin, null);
+        assertThat(validated.statusCode()).as(validated.body()).isEqualTo(200);
+        long validateMs = (System.nanoTime() - validateStart) / 1_000_000;
+        assertThat(validated.body())
+                .contains("\"status\":\"VALIDATED\"")
+                .contains("\"totalRows\":50000")
+                .contains("\"validRows\":49995")
+                .contains("\"errorRows\":5")
+                .contains("\"duplicateRows\":5");
+
+        long commitStart = System.nanoTime();
+        HttpResponse<String> committed = call(
+                "POST",
+                "/api/v1/imports/" + importId + "/commit",
+                "{\"duplicateStrategy\":\"SKIP\",\"defaultSourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                "import-50k-commit-key-01");
+        assertThat(committed.statusCode()).as(committed.body()).isEqualTo(202);
+        assertThat(committed.body()).contains("\"status\":\"COMMITTING\"");
+
+        String done = pollImportAdmin(importId, 45 * 60_000L);
+        long workerMs = (System.nanoTime() - commitStart) / 1_000_000;
+        System.out.printf(
+                "50k import timing: upload=%d ms, validate=%d ms, background commit=%d ms (%.1f s)%n",
+                uploadMs, validateMs, workerMs, workerMs / 1000.0);
+
+        assertThat(done)
+                .contains("\"status\":\"COMPLETED\"")
+                .contains("\"importedRows\":49990")
+                .contains("\"errorRows\":10");
+        String errorFileId = extractField(done, "errorFileAttachmentId");
+        assertThat(errorFileId).isNotBlank();
+        assertThat(extractField(done, "failureReason")).isEmpty();
+
+                // Every good row is a lead; invalid, duplicate and extra rows are not.
+        assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID + "'")).isEqualTo(49_990);
+        assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID
+                        + "' AND phone_e164 = '+919800000000'"))
+                .isEqualTo(0);
+        assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID
+                        + "' AND phone_e164 = '+919800000004'"))
+                .isEqualTo(0);
+
+        // Error file has a header and one line for each of the 10 failed rows.
+        String freshAdmin = token(ADMIN_ID, ORG_ID, "ADMIN");
+        HttpResponse<String> urlResponse =
+                call("GET", "/api/v1/attachments/" + errorFileId + "/download-url", null, freshAdmin, null);
+        assertThat(urlResponse.statusCode()).as(urlResponse.body()).isEqualTo(200);
+        HttpResponse<String> errorCsv = getRaw(extractField(urlResponse.body(), "url"));
+        assertThat(errorCsv.statusCode()).as(errorCsv.body()).isEqualTo(200);
+        String[] lines = errorCsv.body().split("\r?\n");
+        assertThat(lines).hasSize(11);
+        assertThat(lines[0]).isEqualTo("Row,Column,Code,Message");
+        assertThat(errorCsv.body()).contains("49992,name,VALIDATION_FAILED").contains("49997,phone,DUPLICATE_SKIPPED");
+        assertThat(count("SELECT count(*) FROM audit_event WHERE organization_id = '" + ORG_ID
+                        + "' AND action = 'IMPORT_COMPLETED' AND entity_id = '" + importId + "'"))
+                .isEqualTo(1);
+    }
+
     // --------------------------------------------------------------- helpers
 
     private HttpResponse<String> createLead(String bearer, String name, String notes, String phone) throws Exception {
@@ -422,7 +525,27 @@ class ExportImportHttpTest {
     }
 
     private String pollImport(String bearer, String importId) throws Exception {
-        long deadline = System.currentTimeMillis() + 20_000;
+        return pollImport(bearer, importId, 20_000);
+    }
+
+    private String pollImportAdmin(String importId, long timeoutMs) throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        String last = "";
+        while (System.currentTimeMillis() < deadline) {
+            String bearer = token(ADMIN_ID, ORG_ID, "ADMIN");
+            HttpResponse<String> response = call("GET", "/api/v1/imports/" + importId, null, bearer, null);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            last = response.body();
+            if (last.contains("\"status\":\"COMPLETED\"") || last.contains("\"status\":\"FAILED\"")) {
+                return last;
+            }
+            Thread.sleep(1000);
+        }
+        throw new AssertionError("Import job did not finish in time: " + last);
+    }
+
+    private String pollImport(String bearer, String importId, long timeoutMs) throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMs;
         String last = "";
         while (System.currentTimeMillis() < deadline) {
             HttpResponse<String> response = call("GET", "/api/v1/imports/" + importId, null, bearer, null);

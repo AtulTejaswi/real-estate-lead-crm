@@ -4,18 +4,23 @@ import 'package:crm_mobile/features/auth/mfa_screen.dart';
 import 'package:crm_mobile/features/auth/sign_in_screen.dart';
 import 'package:crm_mobile/features/followups/followups_screen.dart';
 import 'package:crm_mobile/features/home/home_screen.dart';
+import 'package:crm_mobile/features/leads/bulk_actions_screen.dart';
 import 'package:crm_mobile/features/leads/lead_detail_screen.dart';
 import 'package:crm_mobile/features/leads/lead_form_screen.dart';
 import 'package:crm_mobile/features/leads/leads_screen.dart';
+import 'package:crm_mobile/features/leads/merge_leads_screen.dart';
 import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
+import 'package:crm_mobile/features/saved_views/saved_views_screen.dart';
+import 'package:crm_mobile/features/export/export_screen.dart';
+import 'package:crm_mobile/features/import/import_screen.dart';
 import 'package:crm_mobile/features/shell/app_shell.dart';
 import 'package:crm_mobile/features/visits/visits_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Routes for the mobile shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile.
+/// Routes for the mobile shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile, and Phase 7 bulk actions, saved views, export, import, merge.
 GoRouter createAppRouter({String initialLocation = '/home'}) {
   return GoRouter(
     initialLocation: initialLocation,
@@ -60,6 +65,26 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         path: '/visits',
         builder: (context, state) => const VisitsScreen(),
       ),
+      GoRoute(
+        path: '/bulk-actions',
+        builder: (context, state) => const BulkActionsScreen(),
+      ),
+      GoRoute(
+        path: '/merge-leads',
+        builder: (context, state) => const MergeLeadsScreen(),
+      ),
+      GoRoute(
+        path: '/saved-views',
+        builder: (context, state) => const SavedViewsScreen(),
+      ),
+      GoRoute(
+        path: '/export',
+        builder: (context, state) => const ExportScreen(),
+      ),
+      GoRoute(
+        path: '/import',
+        builder: (context, state) => const ImportScreen(),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>
             AppShell(navigationShell: navigationShell),
@@ -69,6 +94,11 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
           _branch('/follow-ups', const FollowUpsScreen()),
           _branch('/properties', const PropertiesScreen()),
           _branch('/profile', const ProfileScreen()),
+          _branch('/bulk-actions', const BulkActionsScreen()),
+          _branch('/merge-leads', const MergeLeadsScreen()),
+          _branch('/saved-views', const SavedViewsScreen()),
+          _branch('/export', const ExportScreen()),
+          _branch('/import', const ImportScreen()),
         ],
       ),
     ],
