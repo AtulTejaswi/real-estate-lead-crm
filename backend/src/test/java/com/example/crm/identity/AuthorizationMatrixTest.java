@@ -855,6 +855,59 @@ class AuthorizationMatrixTest {
                 404,
                 404,
                 404));
+        // Phase 7: bulk actions, duplicate merge and saved views (LEAD-08, 10, 13).
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/bulk",
+                "/api/v1/leads/bulk",
+                "{\"action\":\"ADD_TAGS\",\"leadIds\":[\"99999999-9999-7999-8999-999999999991\"]," + "\"tagIds\":[\""
+                        + TAG_ID + "\"]}",
+                null,
+                "matrix-idempotency-key-bulk-01",
+                200,
+                200,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/merge",
+                "/api/v1/leads/99999999-9999-7999-8999-999999999992/merge",
+                "{\"survivorId\":\"99999999-9999-7999-8999-999999999993\"}",
+                null,
+                "matrix-idempotency-key-merge-1",
+                404,
+                404,
+                403));
+        cases.add(same("GET", "/api/v1/saved-views", "/api/v1/saved-views", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/saved-views",
+                "/api/v1/saved-views",
+                "{\"name\":\"My leads view\",\"resource\":\"LEADS\",\"filters\":{\"hasNextFollowUp\":false}}",
+                null,
+                null,
+                201,
+                201,
+                201));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/saved-views/{id}",
+                "/api/v1/saved-views/" + UUID.randomUUID(),
+                "{\"name\":\"Updated view\",\"resource\":\"LEADS\",\"filters\":{}}",
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/saved-views/{id}",
+                "/api/v1/saved-views/" + UUID.randomUUID(),
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
         return cases;
     }
 

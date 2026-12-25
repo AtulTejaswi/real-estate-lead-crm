@@ -170,7 +170,7 @@ class RowLevelSecurityTest {
                             app,
                             "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
                                     + "AND policyname = 'tenant_isolation'"))
-                    .isEqualTo(23);
+                    .isEqualTo(27);
         }
 
         try (Connection app = appConnection()) {

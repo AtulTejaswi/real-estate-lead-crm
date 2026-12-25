@@ -56,7 +56,10 @@ public class SecurityConfig {
                                 "/api/v1/site-visits/**",
                                 "/api/v1/notifications/**",
                                 "/api/v1/properties/**",
-                                "/api/v1/attachments/**"))
+                                "/api/v1/attachments/**",
+                                "/api/v1/saved-views/**",
+                                "/api/v1/imports/**",
+                                "/api/v1/exports/**"))
                 .authorizeHttpRequests(authz -> authz.requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
@@ -73,6 +76,8 @@ public class SecurityConfig {
                         .authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/attachments/*/download-url")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/exports/*")
+                        .permitAll()
                         .requestMatchers(
                                 "/api/v1/users/**",
                                 "/api/v1/teams/**",
@@ -88,6 +93,9 @@ public class SecurityConfig {
                                 "/api/v1/notifications/**",
                                 "/api/v1/properties/**",
                                 "/api/v1/attachments/**",
+                                "/api/v1/saved-views/**",
+                                "/api/v1/imports/**",
+                                "/api/v1/exports/**",
                                 "/api/v1/audit-events")
                         .authenticated()
                         .anyRequest()

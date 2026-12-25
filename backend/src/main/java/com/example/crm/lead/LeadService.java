@@ -176,7 +176,7 @@ public class LeadService {
 
         String sortClause = sortClause(sort);
 
-        StringBuilder where = new StringBuilder(" WHERE l.organization_id = ?");
+        StringBuilder where = new StringBuilder(" WHERE l.organization_id = ? AND l.merged_into_lead_id IS NULL");
         List<Object> args = new ArrayList<>();
         args.add(actor.orgId());
 
@@ -635,7 +635,7 @@ public class LeadService {
         String normEmail =
                 (email == null || email.isBlank()) ? null : email.strip().toLowerCase(Locale.ROOT);
 
-        StringBuilder where = new StringBuilder(" WHERE l.organization_id = ?");
+        StringBuilder where = new StringBuilder(" WHERE l.organization_id = ? AND l.merged_into_lead_id IS NULL");
         List<Object> args = new ArrayList<>();
         args.add(actor.orgId());
         List<String> conds = new ArrayList<>();
@@ -1436,7 +1436,7 @@ public class LeadService {
                         + "LEFT JOIN lead_source src ON src.organization_id = l.organization_id AND src.id = l.source_id "
                         + "LEFT JOIN pipeline_stage s ON s.organization_id = l.organization_id AND s.id = l.stage_id "
                         + "LEFT JOIN user_account u ON u.organization_id = l.organization_id AND u.id = l.assigned_user_id "
-                        + "WHERE l.organization_id = ? AND l.id = ?",
+                        + "WHERE l.organization_id = ? AND l.id = ? AND l.merged_into_lead_id IS NULL",
                 (rs, rowNum) -> mapLead(rs, orgId),
                 orgId,
                 leadId);
