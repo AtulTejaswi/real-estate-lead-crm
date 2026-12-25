@@ -11,6 +11,7 @@ import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
 import 'package:crm_mobile/features/shell/app_shell.dart';
+import 'package:crm_mobile/features/visits/visits_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,6 +55,10 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         path: '/leads/:id/edit',
         builder: (context, state) =>
             LeadFormScreen(leadId: state.pathParameters['id']),
+      ),
+      GoRoute(
+        path: '/visits',
+        builder: (context, state) => const VisitsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

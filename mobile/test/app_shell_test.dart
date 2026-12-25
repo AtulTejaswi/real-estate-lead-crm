@@ -1,15 +1,61 @@
+import 'dart:convert';
+
 import 'package:crm_mobile/app.dart';
+import 'package:crm_mobile/core/api/api_client.dart';
 import 'package:crm_mobile/core/router/app_router.dart';
 import 'package:crm_mobile/core/theme/tokens.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _EmptyAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final body = switch (options.path) {
+      '/leads' => {
+        'items': <dynamic>[],
+        'page': {'page': 0, 'size': 50, 'totalElements': 0, 'totalPages': 0},
+      },
+      '/follow-ups' || '/site-visits' || '/notifications' => {
+        'items': <dynamic>[],
+        'page': {'page': 0, 'size': 5, 'totalElements': 0, 'totalPages': 0},
+      },
+      _ => <String, dynamic>{},
+    };
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Widget _app({String? initialLocation}) {
+  return ProviderScope(
+    overrides: [
+      dioProvider.overrideWithValue(createDio(adapter: _EmptyAdapter())),
+    ],
+    child: initialLocation == null
+        ? const CrmApp()
+        : CrmApp(router: createAppRouter(initialLocation: initialLocation)),
+  );
+}
+
 void main() {
-  testWidgets('shows the Home shell with the DEV badge and five destinations', (
+  testWidgets('shows the Home screen with the DEV badge and five destinations', (
     tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     expect(find.text('Real Estate CRM'), findsOneWidget);
@@ -20,11 +66,11 @@ void main() {
     expect(find.text('Follow-ups'), findsOneWidget);
     expect(find.text('Properties'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
+    expect(find.textContaining('Overdue: 0'), findsOneWidget);
   });
 
   testWidgets('uses design token colours in the theme', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
     final BuildContext context = tester.element(find.byType(Scaffold).first);
@@ -46,20 +92,22 @@ void main() {
   testWidgets('navigates to Leads, Follow-ups, Properties and Profile', (
     tester,
   ) async {
-    await tester.pumpWidget(const ProviderScope(child: CrmApp()));
+    await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Leads'));
+    await tester.tap(find.text('Leads').first);
     await tester.pumpAndSettle();
     expect(find.text('Add lead'), findsOneWidget);
 
-    for (final label in ['Follow-ups', 'Properties']) {
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
-    }
+    await tester.tap(find.text('Follow-ups').first);
+    await tester.pumpAndSettle();
+    expect(find.text('No follow-ups in this view.'), findsOneWidget);
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.text('Properties').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
+
+    await tester.tap(find.text('Profile').first);
     await tester.pumpAndSettle();
     expect(find.text('Change password'), findsOneWidget);
     expect(find.text('Forgot password'), findsOneWidget);
@@ -68,11 +116,7 @@ void main() {
   testWidgets('sign-in form has enabled fields and a forgot-password link', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: CrmApp(router: createAppRouter(initialLocation: '/sign-in')),
-      ),
-    );
+    await tester.pumpWidget(_app(initialLocation: '/sign-in'));
     await tester.pumpAndSettle();
 
     expect(find.text('Organisation'), findsOneWidget);

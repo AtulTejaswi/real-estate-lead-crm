@@ -638,6 +638,113 @@ class AuthorizationMatrixTest {
                 204,
                 403,
                 403));
+        String missingId = "00000000-0000-7000-8000-000000000099";
+        cases.add(same("GET", "/api/v1/follow-ups", "/api/v1/follow-ups", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/follow-ups",
+                "/api/v1/follow-ups",
+                "{\"leadId\":\"" + missingId + "\",\"type\":\"CALL\",\"dueAt\":\"2099-01-01T10:00:00Z\"}",
+                null,
+                "matrix-idempotency-key-followup-1",
+                404,
+                404,
+                404));
+        cases.add(same(
+                "GET", "/api/v1/follow-ups/{id}", "/api/v1/follow-ups/" + missingId, null, null, null, 404, 404, 404));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/follow-ups/{id}",
+                "/api/v1/follow-ups/" + missingId,
+                "{\"notes\":\"Matrix note\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/follow-ups/{id}/reschedule",
+                "/api/v1/follow-ups/" + missingId + "/reschedule",
+                "{\"dueAt\":\"2099-01-02T10:00:00Z\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/follow-ups/{id}/complete",
+                "/api/v1/follow-ups/" + missingId + "/complete",
+                "{\"outcome\":\"Connected\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/follow-ups/{id}/cancel",
+                "/api/v1/follow-ups/" + missingId + "/cancel",
+                "{\"reason\":\"Duplicate\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same("GET", "/api/v1/site-visits", "/api/v1/site-visits", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/site-visits",
+                "/api/v1/site-visits",
+                "{\"leadId\":\"" + missingId + "\",\"agentId\":\"" + ADMIN_ID
+                        + "\",\"scheduledAt\":\"2099-01-01T10:00:00Z\",\"location\":\"Pune\"}",
+                null,
+                "matrix-idempotency-key-visit-1",
+                404,
+                404,
+                404));
+        cases.add(same(
+                "GET",
+                "/api/v1/site-visits/{id}",
+                "/api/v1/site-visits/" + missingId,
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/site-visits/{id}",
+                "/api/v1/site-visits/" + missingId,
+                "{\"location\":\"Pune 2\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/site-visits/{id}/outcome",
+                "/api/v1/site-visits/" + missingId + "/outcome",
+                "{\"outcome\":\"COMPLETED\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same("GET", "/api/v1/notifications", "/api/v1/notifications", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/notifications/{id}/read",
+                "/api/v1/notifications/" + missingId + "/read",
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
         cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
         cases.add(same(
                 "POST",

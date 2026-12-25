@@ -11,14 +11,10 @@ import { TeamsPage } from '../features/users/TeamsPage';
 import { UsersPage } from '../features/users/UsersPage';
 import { LeadDetailPage } from '../features/leads/LeadDetailPage';
 import { LeadsPage } from '../features/leads/LeadsPage';
-import {
-  FollowUpsPage,
-  HomePage,
-  PropertiesPage,
-  ReportsPage,
-  SettingsPage,
-  VisitsPage,
-} from '../features/shell/ShellPages';
+import { FollowUpsPage } from '../features/followups/FollowUpsPage';
+import { HomePage } from '../features/home/HomePage';
+import { VisitsPage } from '../features/visits/VisitsPage';
+import { PropertiesPage, ReportsPage, SettingsPage } from '../features/shell/ShellPages';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 

@@ -492,6 +492,113 @@ class ContractTest {
         HttpResponse<String> deleteLead = call("DELETE", "/api/v1/leads/" + leadId, null, admin, "\"5\"", null);
         assertValid(validator, "/leads/{id}", "DELETE", deleteLead, 204);
 
+        // Follow-ups, site visits and notifications (Phase 5).
+        HttpResponse<String> contractLead = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Visit Lead\",\"phone\":\"9876511111\",\"sourceId\":\"" + LEAD_SOURCE_ID + "\"}",
+                admin,
+                null,
+                "contract-idempotency-key-lead-0002");
+        assertValid(validator, "/leads", "POST", contractLead, 201);
+        String followLeadId = extractField(contractLead.body(), "id");
+        HttpResponse<String> createFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups",
+                "{\"leadId\":\"" + followLeadId + "\",\"type\":\"CALL\",\"dueAt\":\"2099-01-01T10:00:00Z\","
+                        + "\"assigneeId\":\"" + AGENT_ID + "\"}",
+                admin,
+                null,
+                "contract-idempotency-key-followup-0001");
+        assertValid(validator, "/follow-ups", "POST", createFollowUp, 201);
+        String followUpId = extractField(createFollowUp.body(), "id");
+        HttpResponse<String> listFollowUps = call("GET", "/api/v1/follow-ups?view=all", null, admin, null, null);
+        assertValid(validator, "/follow-ups", "GET", listFollowUps, 200);
+        HttpResponse<String> getFollowUp = call("GET", "/api/v1/follow-ups/" + followUpId, null, admin, null, null);
+        assertValid(validator, "/follow-ups/{id}", "GET", getFollowUp, 200);
+        HttpResponse<String> patchFollowUp = call(
+                "PATCH", "/api/v1/follow-ups/" + followUpId, "{\"notes\":\"Contract notes\"}", admin, "\"0\"", null);
+        assertValid(validator, "/follow-ups/{id}", "PATCH", patchFollowUp, 200);
+        HttpResponse<String> rescheduleFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups/" + followUpId + "/reschedule",
+                "{\"dueAt\":\"2099-01-02T10:00:00Z\",\"reason\":\"Client asked\"}",
+                admin,
+                "\"1\"",
+                null);
+        assertValid(validator, "/follow-ups/{id}/reschedule", "POST", rescheduleFollowUp, 200);
+        HttpResponse<String> completeFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups/" + followUpId + "/complete",
+                "{\"outcome\":\"Connected\",\"scheduleNext\":{\"type\":\"CALL\",\"dueAt\":\"2099-01-03T10:00:00Z\"}}",
+                admin,
+                "\"2\"",
+                null);
+        assertValid(validator, "/follow-ups/{id}/complete", "POST", completeFollowUp, 200);
+        HttpResponse<String> secondFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups",
+                "{\"leadId\":\"" + followLeadId + "\",\"type\":\"EMAIL\",\"dueAt\":\"2099-01-04T10:00:00Z\"}",
+                admin,
+                null,
+                "contract-idempotency-key-followup-0002");
+        assertValid(validator, "/follow-ups", "POST", secondFollowUp, 201);
+        String secondFollowUpId = extractField(secondFollowUp.body(), "id");
+        HttpResponse<String> cancelFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups/" + secondFollowUpId + "/cancel",
+                "{\"reason\":\"Not needed\"}",
+                admin,
+                "\"0\"",
+                null);
+        assertValid(validator, "/follow-ups/{id}/cancel", "POST", cancelFollowUp, 200);
+        HttpResponse<String> overdueFollowUp = call(
+                "POST",
+                "/api/v1/follow-ups",
+                "{\"leadId\":\"" + followLeadId + "\",\"type\":\"CALL\",\"dueAt\":\"2020-01-01T10:00:00Z\","
+                        + "\"confirmPastDue\":true,\"assigneeId\":\"" + ADMIN_ID + "\"}",
+                admin,
+                null,
+                "contract-idempotency-key-followup-0003");
+        assertValid(validator, "/follow-ups", "POST", overdueFollowUp, 201);
+
+        HttpResponse<String> createVisit = call(
+                "POST",
+                "/api/v1/site-visits",
+                "{\"leadId\":\"" + followLeadId + "\",\"agentId\":\"" + AGENT_ID
+                        + "\",\"scheduledAt\":\"2099-02-01T10:00:00Z\",\"location\":\"Pune site\"}",
+                admin,
+                null,
+                "contract-idempotency-key-visit-0001");
+        assertValid(validator, "/site-visits", "POST", createVisit, 201);
+        String visitId = extractField(createVisit.body(), "id");
+        HttpResponse<String> listVisits = call("GET", "/api/v1/site-visits", null, admin, null, null);
+        assertValid(validator, "/site-visits", "GET", listVisits, 200);
+        HttpResponse<String> getVisit = call("GET", "/api/v1/site-visits/" + visitId, null, admin, null, null);
+        assertValid(validator, "/site-visits/{id}", "GET", getVisit, 200);
+        HttpResponse<String> patchVisit =
+                call("PATCH", "/api/v1/site-visits/" + visitId, "{\"location\":\"Pune site 2\"}", admin, "\"0\"", null);
+        assertValid(validator, "/site-visits/{id}", "PATCH", patchVisit, 200);
+        HttpResponse<String> visitOutcome = call(
+                "POST",
+                "/api/v1/site-visits/" + visitId + "/outcome",
+                "{\"outcome\":\"COMPLETED\",\"feedback\":\"Liked it\"}",
+                admin,
+                "\"1\"",
+                null);
+        assertValid(validator, "/site-visits/{id}/outcome", "POST", visitOutcome, 200);
+
+        HttpResponse<String> notifications = call("GET", "/api/v1/notifications", null, admin, null, null);
+        assertValid(validator, "/notifications", "GET", notifications, 200);
+        String notificationId = extractField(notifications.body(), "id");
+        assertThat(notificationId).isNotBlank();
+        HttpResponse<String> markRead =
+                call("POST", "/api/v1/notifications/" + notificationId + "/read", null, admin, null, null);
+        assertValid(validator, "/notifications/{id}/read", "POST", markRead, 204);
+        HttpResponse<String> missingNotification =
+                call("POST", "/api/v1/notifications/" + UUID.randomUUID() + "/read", null, admin, null, null);
+        assertValid(validator, "/notifications/{id}/read", "POST", missingNotification, 404);
+
         // Audit route and forbidden error shape.
         HttpResponse<String> audit = call("GET", "/api/v1/audit-events", null, admin, null, null);
         assertValid(validator, "/audit-events", "GET", audit, 200);

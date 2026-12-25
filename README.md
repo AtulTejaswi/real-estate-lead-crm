@@ -2,7 +2,7 @@
 
 Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, React web console for admins and managers, Spring Boot API, PostgreSQL. Goal: no enquiry is left without a next action.
 
-**Status: Phase 2 (tenancy, identity and access) is complete (tag `v2.0.0`). Phase 3 (leads) and Phase 4 (pipeline and timeline: Kanban board, notes with corrections, contact logs, audit for assignments, reopens and settings) are implemented with tests. See `docs/phase-3/PHASE_3_REPORT.md` and `docs/phase-4/PHASE_4_REPORT.md` for scope, open items and unverified mobile checks. Phase 5 (follow-ups and site visits) is next.**
+**Status: Phase 2 (tenancy, identity and access) is complete (tag `v2.0.0`). Phase 3 (leads), Phase 4 (pipeline and timeline: Kanban board, notes with corrections, contact logs, audit for assignments, reopens and settings) and Phase 5 (follow-ups, site visits, in-app reminders and Home screen) are implemented with tests. See `docs/phase-3/PHASE_3_REPORT.md`, `docs/phase-4/PHASE_4_REPORT.md` and `docs/phase-5/PHASE_5_REPORT.md` for scope, open items and unverified mobile checks. Phase 6 (properties and files) is next.**
 
 ## Repository map
 

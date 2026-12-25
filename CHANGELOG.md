@@ -2,6 +2,18 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 5: Follow-ups and site visits
+### Added (2026-12-25)
+- Backend: `V9__follow_ups_and_visits.sql` adds `follow_up_task`, `site_visit` and `notification` with row-level security and grants (21 tenant tables, schema phase 5).
+- Backend: `FollowUpService`/`FollowUpController` for follow-up tasks (TASK-01 to TASK-04): create with past-due confirmation and idempotency, Overdue/Today/Upcoming views at midnight boundaries in the organisation timezone, reschedule, complete with outcome and optional next task, cancel with reason, timeline entries and lead next-action flag.
+- Backend: `VisitService`/`VisitController` for site visits (VISIT-01, VISIT-02): schedule with optional property, agent overlap warning (`AGENT_TIME_OVERLAP`) with `confirmOverlap`, edit, and outcomes COMPLETED/NO_SHOW/CANCELLED/RESCHEDULED with feedback and timeline entries.
+- Backend: `NotificationService`/`NotificationController` for in-app reminders (TASK-05) with per-day dedupe and phone-number masking.
+- Backend tests: `FollowUpHttpTest` (timezone boundaries, past due, idempotency, reschedule/complete/next/cancel, scope, timeline), `VisitHttpTest` (overlap, confirm, outcomes, scope, timeline), `NotificationReminderTest` (due/overdue/visit reminders, masking, restart-safe dedupe, read, user isolation); matrix, contract, RLS, isolation and migration gates updated.
+- Web: `HomePage`, `FollowUpsPage`, `VisitsPage`, typed `scheduling.ts` API client and `FollowUpsPages.test.tsx`.
+- Mobile: Home, Follow-ups and Visits screens, reminder text masking, local reminder scheduler with permission-denied and reboot restore logic, and tests (written, not run locally; Flutter is not installed).
+- Docs: `docs/phase-5/PHASE_5_REPORT.md`.
+- Not done: e2e journeys 2 to 4; native local-notification plugin adapter and device test; mobile verification locally.
+
 ## [Unreleased] - Phase 4: Pipeline and timeline
 ### Added (2026-12-25)
 - Web: Kanban lead board (`LeadBoard.tsx`) with a `View: Board | List` toggle on the Leads page. Columns are the active stages; cards show name and agent. Each card has a native, keyboard-accessible "Move to" select. Lost stages that require a reason ask for the lost reason and note; reopening a closed lead asks for a reason; a 412 shows a notice on the card with a reload button (PIPE-07).

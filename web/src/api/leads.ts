@@ -145,6 +145,7 @@ export interface LeadListParams {
   sourceId?: string;
   priority?: LeadPriority;
   archived?: boolean;
+  hasNextFollowUp?: boolean;
 }
 
 export interface LeadCreateInput {
@@ -224,6 +225,8 @@ export async function listLeads(params: LeadListParams = {}): Promise<LeadPage> 
   if (params.sourceId) query.set('sourceId', params.sourceId);
   if (params.priority) query.set('priority', params.priority);
   if (params.archived) query.set('archived', String(params.archived));
+  if (params.hasNextFollowUp !== undefined)
+    query.set('hasNextFollowUp', String(params.hasNextFollowUp));
   const suffix = query.toString() ? `?${query.toString()}` : '';
   const response = await apiFetch(`${API_BASE}/leads${suffix}`);
   if (!response.ok) throw new Error(await errorMessage(response));
