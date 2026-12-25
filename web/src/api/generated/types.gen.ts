@@ -2067,6 +2067,10 @@ export type UpdateTeamData = {
 
 export type UpdateTeamErrors = {
     /**
+     * Malformed request or invalid parameter
+     */
+    400: Problem;
+    /**
      * Missing, expired or revoked authentication, or generic sign-in failure
      */
     401: Problem;

@@ -11,9 +11,14 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Backend: LEAD-07 CSV export (`exports/ExportService`, `ExportController`): `POST /exports` queues a background job for `LEADS`, `FOLLOW_UPS` or `SITE_VISITS` with the Leads filters and role scope (Admin, or Manager with `lead.export`; Agent 403); the CSV neutralises formula injection; `GET /exports/{id}` returns the job with a short-lived signed download link (`org`, `expires`, `signature`); expired link 410, bad signature 403; audited (`EXPORT_REQUESTED`, `EXPORT_COMPLETED`/`EXPORT_FAILED`).
 - Backend: LEAD-06 CSV import (`imports/ImportService`, `ImportController`), Admin only: `POST /imports` (multipart CSV, max 10 MB and 50,000 rows, `Idempotency-Key`), `POST /imports/{id}/mapping`, `POST /imports/{id}/validate` (row errors, duplicate samples), `POST /imports/{id}/commit` (background job, `duplicateStrategy` `SKIP` or `IMPORT_ANYWAY`, `defaultSourceId`, `defaultAssigneeId`), `GET /imports/{id}`. Bad rows do not stop good rows. The job saves the last finished row and resumes after a restart. The error rows are stored as a private attachment (`IMPORT_JOB`) and audited (`IMPORT_UPLOADED`, `IMPORT_MAPPED`, `IMPORT_VALIDATED`, `IMPORT_SUBMITTED`, `IMPORT_COMPLETED`).
 - Backend shared: `shared/csv/CsvFiles` (RFC 4180 parser, formula neutralisation, UTF-8/UTF-16 BOM and windows-1252 fallback decoder) and `shared/jobs/JobConfig` (`crmJobExecutor`).
-- Backend tests: `CsvFilesTest` and `ExportImportHttpTest` (formula injection, signed expiring link, audit events, idempotency, tenant isolation, import validation and error file, resume from last processed row); matrix, migration, RLS and tenant isolation gates updated.
+- Backend tests: `CsvFilesTest` and `ExportImportHttpTest` (formula injection, signed expiring link, audit events, idempotency, tenant isolation, import validation and error file, resume from last processed row, and the 50,000-row background import); matrix, migration, RLS and tenant isolation gates updated. Backend `verify` now runs 119 tests.
+- Mobile: Phase 7 screens for bulk actions, saved views, CSV export, CSV import and duplicate merge (`8bf8882`). Flutter/Dart are not installed locally, so mobile checks were not re-run.
 - Docs: `docs/phase-7/PHASE_7_REPORT.md`.
-- Not done: Web and mobile screens for Phase 7, Playwright journeys, 50,000-row import test.
+- Not done: Web screens for Phase 7, Playwright journeys for Phase 7.
+### Fixed (2026-12-25)
+- Import commit now inserts good rows directly inside batches of 250 with a per-row savepoint, updating `last_processed_row` per committed batch. The 50,000-row test that previously exceeded its 45-minute timeout and failed during teardown now completes in about 3 minutes locally.
+- Removed the duplicate parallel Phase 7 backend/migration and placeholder web pages from `0d852a4`/`e909829` so the canonical `V11__phase7_import_export_bulk.sql` schema, RLS gates and OpenAPI contract (80 paths / 110 operations) are the single source of truth.
+- Refreshed the web generated API types for the `PATCH /teams/{id}` 400 error response so the generated-files check stays in sync.
 
 ## [Unreleased] - Phase 5: Follow-ups and site visits
 ### Added (2026-12-25)

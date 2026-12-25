@@ -1,7 +1,6 @@
 package com.example.crm.imports;
 
 import com.example.crm.file.ObjectStorage;
-import com.example.crm.lead.LeadService;
 import com.example.crm.shared.audit.AuditEvent;
 import com.example.crm.shared.audit.AuditEvent.ActorType;
 import com.example.crm.shared.audit.AuditEventWriter;
@@ -12,8 +11,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,9 +81,10 @@ public class ImportService {
     private static final List<String> PRIORITIES = List.of("LOW", "MEDIUM", "HIGH", "URGENT");
     private static final List<String> PURPOSES = List.of("BUY", "RENT", "INVEST");
 
+    private static final int COMMIT_BATCH_SIZE = 250;
+
     private final JdbcTemplate jdbc;
     private final ObjectStorage storage;
-    private final LeadService leadService;
     private final AuditEventWriter auditEventWriter;
     private final ObjectMapper objectMapper;
     private final Executor jobExecutor;
@@ -90,14 +93,12 @@ public class ImportService {
     public ImportService(
             JdbcTemplate jdbc,
             ObjectStorage storage,
-            LeadService leadService,
             AuditEventWriter auditEventWriter,
             ObjectMapper objectMapper,
             @Qualifier("crmJobExecutor") Executor jobExecutor,
             PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.storage = storage;
-        this.leadService = leadService;
         this.auditEventWriter = auditEventWriter;
         this.objectMapper = objectMapper;
         this.jobExecutor = jobExecutor;
@@ -535,43 +536,114 @@ public class ImportService {
                     orgId,
                     () -> jdbc.queryForList(
                             "SELECT id FROM lead_source WHERE organization_id = ?", UUID.class, orgId)));
+            Set<UUID> activeSourceIds = new HashSet<>(inTx(
+                    orgId,
+                    () -> jdbc.queryForList(
+                            "SELECT id FROM lead_source WHERE organization_id = ? AND active = true",
+                            UUID.class,
+                            orgId)));
+            UUID defaultStageId = inTx(orgId, () -> defaultStageId(orgId));
+            Map<String, String> knownPhones = new HashMap<>();
+            Map<String, String> knownEmails = new HashMap<>();
+            if ("SKIP".equals(job.duplicateStrategy())) {
+                inTx(orgId, () -> loadDuplicateKeys(orgId, knownPhones, knownEmails));
+            }
 
             // last_processed_row is a spreadsheet row number (header is row 1, first data row is 2).
+            // Rows are committed in batches so a 50,000-row import does not pay one fsync per row.
+            // Each row still runs inside its own savepoint, so one bad row cannot undo its neighbours.
             int startIndex = job.lastProcessedRow() <= 0 ? 0 : job.lastProcessedRow() - 1;
-            for (int i = startIndex; i < table.rows().size(); i++) {
-                int rowNumber = i + 2;
-                int added = 0;
-                if (!invalidRows.contains(rowNumber)) {
-                    int outcome = importRow(
-                            orgId,
-                            importId,
-                            userId,
-                            job,
-                            table.rows().get(i),
-                            mapping,
-                            headerIndex,
-                            rowNumber,
-                            sourceIds);
-                    if (outcome > 0) {
-                        added = 1;
-                    }
-                }
-                final int importedDelta = added;
-                final int processed = rowNumber;
-                inTx(orgId, () -> {
-                    jdbc.update(
-                            "UPDATE import_job SET last_processed_row = ?, imported_rows = imported_rows + ?, "
-                                    + "updated_at = now() WHERE organization_id = ? AND id = ?",
-                            processed,
-                            importedDelta,
-                            orgId,
-                            importId);
-                });
+            for (int from = startIndex; from < table.rows().size(); from += COMMIT_BATCH_SIZE) {
+                int fromIndex = from;
+                int toIndex = Math.min(table.rows().size(), from + COMMIT_BATCH_SIZE);
+                inTx(
+                        orgId,
+                        () -> processImportBatch(
+                                orgId,
+                                importId,
+                                userId,
+                                job,
+                                table.rows(),
+                                mapping,
+                                headerIndex,
+                                invalidRows,
+                                sourceIds,
+                                activeSourceIds,
+                                defaultStageId,
+                                knownPhones,
+                                knownEmails,
+                                fromIndex,
+                                toIndex));
             }
             finishImport(orgId, importId, userId);
         } catch (RuntimeException e) {
             log.warn("Import job {} failed: {}", importId, e.getMessage());
             failImport(orgId, importId, userId, e);
+        }
+    }
+
+    private void processImportBatch(
+            UUID orgId,
+            UUID importId,
+            UUID userId,
+            JobRow job,
+            List<List<String>> rows,
+            Map<String, String> mapping,
+            Map<String, Integer> headerIndex,
+            Set<Integer> invalidRows,
+            Set<UUID> sourceIds,
+            Set<UUID> activeSourceIds,
+            UUID defaultStageId,
+            Map<String, String> knownPhones,
+            Map<String, String> knownEmails,
+            int fromIndex,
+            int toIndex) {
+        int batchImported = 0;
+        Connection connection = DataSourceUtils.getConnection(jdbc.getDataSource());
+        try {
+            for (int i = fromIndex; i < toIndex; i++) {
+                int rowNumber = i + 2;
+                if (invalidRows.contains(rowNumber)) {
+                    continue;
+                }
+                Savepoint savepoint = connection.setSavepoint();
+                try {
+                    int added = importRow(
+                            orgId,
+                            importId,
+                            userId,
+                            job,
+                            rows.get(i),
+                            mapping,
+                            headerIndex,
+                            rowNumber,
+                            sourceIds,
+                            activeSourceIds,
+                            defaultStageId,
+                            knownPhones,
+                            knownEmails);
+                    connection.releaseSavepoint(savepoint);
+                    batchImported += added;
+                } catch (Exception e) {
+                    try {
+                        connection.rollback(savepoint);
+                    } catch (SQLException rollbackError) {
+                        throw new IllegalStateException("Cannot roll back failed import row.", rollbackError);
+                    }
+                    insertImportFailure(orgId, importId, rowNumber, e);
+                }
+            }
+            jdbc.update(
+                    "UPDATE import_job SET last_processed_row = ?, imported_rows = imported_rows + ?, "
+                            + "updated_at = now() WHERE organization_id = ? AND id = ?",
+                    toIndex + 1,
+                    batchImported,
+                    orgId,
+                    importId);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot isolate an import row.", e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, jdbc.getDataSource());
         }
     }
 
@@ -585,97 +657,204 @@ public class ImportService {
             Map<String, String> mapping,
             Map<String, Integer> headerIndex,
             int rowNumber,
-            Set<UUID> sourceIds) {
+            Set<UUID> sourceIds,
+            Set<UUID> activeSourceIds,
+            UUID defaultStageId,
+            Map<String, String> knownPhones,
+            Map<String, String> knownEmails) {
         Map<String, String> values = mappedValues(row, mapping, headerIndex);
         List<RowError> rowErrors = new ArrayList<>();
         Map<String, Object> parsed = parseRow(values, sourceIds, rowNumber, rowErrors);
         if (!rowErrors.isEmpty()) {
             RowError first = rowErrors.get(0);
-            inTx(
-                    orgId,
-                    () -> insertRowError(
-                            orgId, importId, rowNumber, first.columnName(), first.code(), first.message()));
+            insertRowError(orgId, importId, rowNumber, first.columnName(), first.code(), first.message());
             return 0;
-        }
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("name", parsed.get("name"));
-        body.put("phone", parsed.get("phoneRaw"));
-        if (parsed.get("alternatePhoneRaw") != null) {
-            body.put("alternatePhone", parsed.get("alternatePhoneRaw"));
-        }
-        if (parsed.get("email") != null) {
-            body.put("email", parsed.get("email"));
-        }
-        if (parsed.get("location") != null) {
-            body.put("location", parsed.get("location"));
-        }
-        if (parsed.get("priority") != null) {
-            body.put("priority", parsed.get("priority"));
-        }
-        if (parsed.get("notes") != null) {
-            body.put("notes", parsed.get("notes"));
-        }
-        if (parsed.get("requirementBhk") != null) {
-            body.put("requirementBhk", parsed.get("requirementBhk"));
-        }
-        if (parsed.get("requirementArea") != null) {
-            body.put("requirementArea", parsed.get("requirementArea"));
-        }
-        if (parsed.get("purpose") != null) {
-            body.put("purpose", parsed.get("purpose"));
-        }
-        if (parsed.get("possessionTimeline") != null) {
-            body.put("possessionTimeline", parsed.get("possessionTimeline"));
-        }
-        if (parsed.get("doNotContact") != null) {
-            body.put("doNotContact", parsed.get("doNotContact"));
-        }
-        if (parsed.get("budgetMin") != null) {
-            body.put("budgetMin", parsed.get("budgetMin"));
-        }
-        if (parsed.get("budgetMax") != null) {
-            body.put("budgetMax", parsed.get("budgetMax"));
         }
         UUID sourceId = (UUID) parsed.get("sourceId");
         if (sourceId == null) {
             sourceId = job.defaultSourceId();
         }
         if (sourceId == null) {
-            inTx(
-                    orgId,
-                    () -> insertRowError(
-                            orgId, importId, rowNumber, "sourceId", "SOURCE_REQUIRED", "A source is required."));
+            insertRowError(orgId, importId, rowNumber, "sourceId", "SOURCE_REQUIRED", "A source is required.");
             return 0;
         }
-        body.put("sourceId", sourceId.toString());
-        if (job.defaultAssigneeId() != null) {
-            body.put("assignedUserId", job.defaultAssigneeId().toString());
+        if (!activeSourceIds.contains(sourceId)) {
+            insertRowError(orgId, importId, rowNumber, null, "IMPORT_FAILED", "sourceId is invalid.");
+            return 0;
         }
 
         String phoneE164 = (String) parsed.get("phone");
         String email = (String) parsed.get("email");
-        String duplicateOf = inTx(orgId, () -> findDuplicate(orgId, phoneE164, email));
-        if (duplicateOf != null && "SKIP".equals(job.duplicateStrategy())) {
-            final String dupMsg = "Duplicate of " + duplicateOf;
-            inTx(orgId, () -> insertRowError(orgId, importId, rowNumber, "phone", "DUPLICATE_SKIPPED", dupMsg));
-            return 0;
+        if ("SKIP".equals(job.duplicateStrategy())) {
+            String duplicateOf = null;
+            if (phoneE164 != null && knownPhones.containsKey(phoneE164)) {
+                duplicateOf = knownPhones.get(phoneE164);
+            } else if (email != null && knownEmails.containsKey(email)) {
+                duplicateOf = knownEmails.get(email);
+            }
+            if (duplicateOf != null) {
+                insertRowError(orgId, importId, rowNumber, "phone", "DUPLICATE_SKIPPED", "Duplicate of " + duplicateOf);
+                return 0;
+            }
         }
-        try {
-            leadService.createLead(orgId, userId, body, null);
-            return 1;
-        } catch (ApiException e) {
-            final String message = e.getMessage() == null ? e.getCode() : e.getMessage();
-            inTx(
+
+        String leadNumber = insertImportedLead(orgId, userId, job, parsed, sourceId, defaultStageId, phoneE164, email);
+        if (phoneE164 != null) {
+            knownPhones.putIfAbsent(phoneE164, leadNumber);
+        }
+        if (email != null) {
+            knownEmails.putIfAbsent(email, leadNumber);
+        }
+        return 1;
+    }
+
+    private String insertImportedLead(
+            UUID orgId,
+            UUID userId,
+            JobRow job,
+            Map<String, Object> parsed,
+            UUID sourceId,
+            UUID defaultStageId,
+            String phoneE164,
+            String email) {
+        UUID id = Uuids.v7();
+        Long seq = jdbc.queryForObject("SELECT nextval('lead_number_seq')", Long.class);
+        String leadNumber = String.format(Locale.ROOT, "L-%06d", seq == null ? 1 : seq);
+        UUID assignedUserId = job.defaultAssigneeId();
+        jdbc.update(
+                "INSERT INTO lead (id, organization_id, lead_number, name, phone_e164, phone_raw, alternate_phone_e164, "
+                        + "email, location, property_type_id, budget_min, budget_max, currency, source_id, stage_id, "
+                        + "status, assigned_user_id, priority, notes, requirement_bhk, requirement_area, purpose, "
+                        + "possession_timeline, consent_status, consent_recorded_at, do_not_contact, tag_ids, "
+                        + "interested_property_ids, created_by, updated_by) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::uuid[],?,?,?)",
+                id,
+                orgId,
+                leadNumber,
+                parsed.get("name"),
+                phoneE164,
+                parsed.get("phoneRaw"),
+                parsed.get("alternatePhoneRaw"),
+                email,
+                parsed.get("location"),
+                null,
+                parsed.get("budgetMin"),
+                parsed.get("budgetMax"),
+                "INR",
+                sourceId,
+                defaultStageId,
+                "NEW",
+                assignedUserId,
+                parsed.getOrDefault("priority", "MEDIUM"),
+                parsed.get("notes"),
+                parsed.get("requirementBhk"),
+                parsed.get("requirementArea"),
+                parsed.get("purpose"),
+                parsed.get("possessionTimeline"),
+                "UNKNOWN",
+                null,
+                Boolean.TRUE.equals(parsed.get("doNotContact")),
+                null,
+                null,
+                userId,
+                userId);
+
+        Instant now = Instant.now();
+        insertLeadActivity(orgId, id, "CREATED", userId, now, "Lead created", "{}");
+        if (assignedUserId != null) {
+            jdbc.update(
+                    "INSERT INTO lead_assignment_history (id, organization_id, lead_id, from_user_id, to_user_id, "
+                            + "reason, assigned_by) VALUES (?,?,?,?,?,?,?)",
+                    Uuids.v7(),
                     orgId,
-                    () -> insertRowError(
-                            orgId,
-                            importId,
-                            rowNumber,
-                            null,
-                            "IMPORT_FAILED",
-                            message.length() > 500 ? message.substring(0, 500) : message));
-            return 0;
+                    id,
+                    null,
+                    assignedUserId,
+                    null,
+                    userId);
+            insertLeadActivity(
+                    orgId,
+                    id,
+                    "ASSIGNED",
+                    userId,
+                    now,
+                    "Lead assigned",
+                    toJson(Map.of("toUserId", assignedUserId.toString())));
         }
+        return leadNumber;
+    }
+
+    private void insertLeadActivity(
+            UUID orgId,
+            UUID leadId,
+            String type,
+            UUID actorId,
+            Instant occurredAt,
+            String summary,
+            String detailsJson) {
+        jdbc.update(
+                "INSERT INTO lead_activity (id, organization_id, lead_id, type, actor_user_id, occurred_at, "
+                        + "summary, details, prior_activity_id) VALUES (?,?,?,?,?,?,?,CAST(? AS jsonb),?)",
+                Uuids.v7(),
+                orgId,
+                leadId,
+                type,
+                actorId,
+                Timestamp.from(occurredAt),
+                summary,
+                detailsJson,
+                null);
+    }
+
+    private UUID defaultStageId(UUID orgId) {
+        setTenant(orgId);
+        List<UUID> rows = jdbc.query(
+                "SELECT id FROM pipeline_stage WHERE organization_id = ? AND category = 'OPEN' "
+                        + "AND active = true ORDER BY position, created_at LIMIT 1",
+                (rs, rowNum) -> rs.getObject("id", UUID.class),
+                orgId);
+        if (!rows.isEmpty()) {
+            return rows.get(0);
+        }
+        UUID id = Uuids.v7();
+        jdbc.update(
+                "INSERT INTO pipeline_stage (id, organization_id, name, category, position, active, created_by, updated_by) "
+                        + "VALUES (?,?,?,?,0,true,?,?)",
+                id,
+                orgId,
+                "New",
+                "OPEN",
+                null,
+                null);
+        return id;
+    }
+
+    private void loadDuplicateKeys(UUID orgId, Map<String, String> phones, Map<String, String> emails) {
+        jdbc.query(
+                "SELECT lead_number, phone_e164, email FROM lead "
+                        + "WHERE organization_id = ? AND merged_into_lead_id IS NULL AND archived_at IS NULL",
+                rs -> {
+                    String number = rs.getString("lead_number");
+                    String phone = rs.getString("phone_e164");
+                    String email = rs.getString("email");
+                    if (phone != null) {
+                        phones.putIfAbsent(phone, number);
+                    }
+                    if (email != null) {
+                        emails.putIfAbsent(email.toLowerCase(Locale.ROOT), number);
+                    }
+                },
+                orgId);
+    }
+
+    private void insertImportFailure(UUID orgId, UUID importId, int rowNumber, Exception error) {
+        String message;
+        if (error instanceof ApiException api) {
+            message = api.getMessage() == null ? api.getCode() : api.getMessage();
+        } else {
+            message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+        }
+        insertRowError(orgId, importId, rowNumber, null, "IMPORT_FAILED", message);
     }
 
     private void finishImport(UUID orgId, UUID importId, UUID userId) {
@@ -780,31 +959,6 @@ public class ImportService {
         } catch (RuntimeException ignored) {
             log.warn("Could not mark import job {} as failed.", importId);
         }
-    }
-
-    private String findDuplicate(UUID orgId, String phone, String email) {
-        StringBuilder sql = new StringBuilder(
-                "SELECT lead_number FROM lead WHERE organization_id = ? AND merged_into_lead_id IS NULL "
-                        + "AND archived_at IS NULL AND (");
-        List<Object> args = new ArrayList<>();
-        args.add(orgId);
-        boolean first = true;
-        if (phone != null) {
-            sql.append("phone_e164 = ?");
-            args.add(phone);
-            first = false;
-        }
-        if (email != null) {
-            if (!first) sql.append(" OR ");
-            sql.append("lower(email) = ?");
-            args.add(email.toLowerCase(Locale.ROOT));
-        }
-        if (first) {
-            return null;
-        }
-        sql.append(") LIMIT 1");
-        List<String> rows = jdbc.query(sql.toString(), (rs, n) -> rs.getString("lead_number"), args.toArray());
-        return rows.isEmpty() ? null : rows.get(0);
     }
 
     // ------------------------------------------------------------ row parsing

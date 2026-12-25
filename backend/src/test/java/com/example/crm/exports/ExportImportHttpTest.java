@@ -455,8 +455,9 @@ class ExportImportHttpTest {
         assertThat(errorFileId).isNotBlank();
         assertThat(extractField(done, "failureReason")).isEmpty();
 
-                // Every good row is a lead; invalid, duplicate and extra rows are not.
-        assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID + "'")).isEqualTo(49_990);
+        // Every good row is a lead; invalid, duplicate and extra rows are not.
+        assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID + "'"))
+                .isEqualTo(49_990);
         assertThat(count("SELECT count(*) FROM lead WHERE organization_id = '" + ORG_ID
                         + "' AND phone_e164 = '+919800000000'"))
                 .isEqualTo(0);

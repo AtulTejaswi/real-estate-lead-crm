@@ -2,7 +2,7 @@
 
 Date: 2026-12-25. Requirement IDs: LEAD-06, LEAD-07, LEAD-08, LEAD-10, LEAD-13.
 
-Status: backend done and verified. Web and mobile screens for Phase 7, and Playwright journeys, are not done yet.
+Status: backend done and verified; mobile screens added (not verified locally because Flutter/Dart are not installed). Web screens for Phase 7 and Playwright journeys for Phase 7 are not done yet.
 
 ## Done
 
@@ -24,8 +24,8 @@ Status: backend done and verified. Web and mobile screens for Phase 7, and Playw
   - `POST /imports` (multipart `file`, max 10 MB, max 50,000 data rows, `.csv` only): stores the upload, parses the header and creates the job as `UPLOADED`. `Idempotency-Key` is required and stored per user.
   - `POST /imports/{id}/mapping`: maps header columns to lead fields (`name` and `phone` are required; other targets are `alternatePhone`, `email`, `location`, `priority`, `notes`, `requirementBhk`, `requirementArea`, `purpose`, `possessionTimeline`, `doNotContact`, `sourceId`, `budgetMin`, `budgetMax`). Wrong state gives 409.
   - `POST /imports/{id}/validate`: checks each row and saves row errors (`VALIDATION_FAILED`, `INVALID_SOURCE`), counts valid, error and duplicate rows and returns up to 100 sample errors and 50 duplicate samples (phone or email match against the organisation's leads or an earlier row in the file).
-  - `POST /imports/{id}/commit` (Admin, `Idempotency-Key` required, body `duplicateStrategy` `SKIP` or `IMPORT_ANYWAY`, optional `defaultSourceId` and `defaultAssigneeId`): returns 202 with `COMMITTING` and starts the background worker. Bad or duplicate rows do not stop good rows; each row is saved on its own.
-  - The worker saves the last finished row after every row (`last_processed_row`, `imported_rows`), so a job that stops mid-way resumes after the last finished row at the next start (`ApplicationReadyEvent`).
+  - `POST /imports/{id}/commit` (Admin, `Idempotency-Key` required, body `duplicateStrategy` `SKIP` or `IMPORT_ANYWAY`, optional `defaultSourceId` and `defaultAssigneeId`): returns 202 with `COMMITTING` and starts the background worker. Bad or duplicate rows do not stop good rows. Good rows are inserted directly and committed in batches of 250 with a per-row savepoint, so a bad row rolls back only itself and a 50,000-row import does not pay one transaction commit per row.
+  - The worker saves the last finished row and imported count after every committed batch (`last_processed_row`, `imported_rows`), so a job that stops mid-way resumes after the last committed batch at the next start (`ApplicationReadyEvent`).
   - At the end the worker writes the error CSV (`Row, Column, Code, Message`), stores it as an attachment with parent type `IMPORT_JOB`, sets `error_file_attachment_id` and `COMPLETED`, and audits `IMPORT_COMPLETED`. `GET /imports/{id}` returns the job.
 - `shared/csv/CsvFiles`: RFC 4180 parser, CSV writer with formula neutralisation, and decoder (UTF-8 BOM, UTF-16 LE/BE BOM, strict UTF-8 with windows-1252 fallback for broken encodings).
 - `shared/jobs/JobConfig`: `crmJobExecutor` worker pool (bean). Jobs are durable rows, so a restart does not lose them.
@@ -33,15 +33,22 @@ Status: backend done and verified. Web and mobile screens for Phase 7, and Playw
 
 ### Tests
 - `shared/csv/CsvFilesTest` (unit): formula injection, quoting and commas, CRLF, UTF-8 BOM, UTF-16 BOM, windows-1252 fallback for broken UTF-8.
-- `exports/ExportImportHttpTest` (Testcontainers, 3 tests): export CSV with neutralised formulas, signed link works without a token, expired link 410, changed signature 403, audit events, idempotency replay, tenant isolation, Manager own-jobs only, Agent 403; import validation, error and duplicate counts, commit as a background job, error file download, audit events per step, Agent 403, and resume from `last_processed_row` after a simulated restart mid-way.
+- `exports/ExportImportHttpTest` (Testcontainers, 4 tests): export CSV with neutralised formulas, signed link works without a token, expired link 410, changed signature 403, audit events, idempotency replay, tenant isolation, Manager own-jobs only, Agent 403; import validation, error and duplicate counts, commit as a background job, error file download, audit events per step, Agent 403, resume from `last_processed_row` after a simulated restart mid-way, and a full 50,000-row background import that verifies 49,990 leads, 10 error rows and the error CSV.
 - Gates updated: `AuthorizationMatrixTest` (11 new routes and CSV multipart support), `FlywayMigrationTest` (11 migrations, phase 7, 27 RLS tables), `RowLevelSecurityTest` (27 policies), `TenantIsolationTest` (4 new tables).
 
+### Web and mobile
+- Mobile: Phase 7 screens for bulk actions, saved views, CSV export, CSV import and duplicate merge were added in commit `8bf8882`. They have not been analyzed or tested locally because Flutter/Dart are not installed on this machine.
+- Web: Phase 7 screens are still pending; existing web screens use generated API types and real API calls. The web generated client was refreshed for the missing `PATCH /teams/{id}` 400 error type so the generated-files check stays in sync.
+
 ## Commands and results
-- Backend `./mvnw -B -ntp verify` (Spotless check, Error Prone with `-Werror`, 118 tests): 118 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS.
+- Backend `./mvnw -B -ntp verify` (Spotless check, Error Prone with `-Werror`, tests, jar): 119 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. The 50,000-row background import completed in about 3.1 minutes on this Windows/Docker machine (test timeout is 45 minutes).
+- Web: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (36 tests in 10 files) and `npm run build` all pass.
+- Contracts: `python infra/scripts/validate_openapi.py` (80 paths, 110 operations, 132 schemas), `python design/generate_tokens.py --check` and web `npm run generate:api` parity all pass.
+- Reverted an earlier parallel Phase 7 slice (commits `0d852a4`, `e909829`) that duplicated `export_job` and added a conflicting `V10`/`V11` migration plus placeholder Phase 7 web pages. The canonical Phase 7 schema is `V11__phase7_import_export_bulk.sql` with 27 RLS tables.
 
 ## Not done / known risks
 - Web UI for Phase 7 (bulk actions, saved views, export button, import wizard, merge) is not done.
-- Mobile screens for Phase 7 are not done.
 - Playwright journeys for Phase 7 are not done.
-- The 50,000-row import test is not in this pass; the largest import in tests has 5 rows. The limit itself is enforced at upload (50,000 rows, 10 MB).
-- After a job is resumed, `last_processed_row` is a spreadsheet row number; a row that failed during an earlier run is validated again and gets a second `import_row_error` row if it fails again (the error file lists both).
+- Mobile verification (format, analyze, tests) could not be run locally because Flutter/Dart are not installed.
+- After a job is resumed, `last_processed_row` is the last committed batch boundary (a spreadsheet row number); a row that failed during an earlier run is re-parsed and may get a second `import_row_error` row if it fails again (the error file lists both).
+- Import commit throughput is acceptable for the 50,000-row limit (about 3 minutes locally), but further batching of activity/assignment inserts could reduce it further if larger imports are ever allowed.

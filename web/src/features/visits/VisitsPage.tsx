@@ -63,7 +63,11 @@ export function VisitsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listSiteVisits({ size: 50 }), listLeads({ size: 100 }), listProperties({ size: 100 })])
+    Promise.all([
+      listSiteVisits({ size: 50 }),
+      listLeads({ size: 100 }),
+      listProperties({ size: 100 }),
+    ])
       .then(([page, leadPage, propertyPage]) => {
         if (!active) return;
         setVisits(page.items);

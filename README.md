@@ -6,7 +6,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 ---
 
-## 📊 Current Status (Phase 6 Complete)
+## 📊 Current Status (Phase 7 Backend & Mobile)
 
 | Phase | Status | What was built |
 |-------|--------|----------------|
@@ -15,7 +15,8 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 | **Phase 4** | ✅ Done | Pipeline board (Kanban), audit events, settings |
 | **Phase 5** | ✅ Done | Follow-ups, site visits, in-app reminders, Home screen |
 | **Phase 6** | ✅ Done | Property records, lead→property links, file uploads with malware scan |
-| **Phase 7+** | 🔜 Next | Reports, notifications, advanced analytics |
+| **Phase 7** | 🟡 Backend + mobile done | CSV import/export jobs, saved views, bulk actions, duplicate merge; web screens next |
+| **Phase 8+** | 🔜 Next | Reports, notifications, privacy/retention, advanced analytics |
 
 ---
 
@@ -49,7 +50,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 10 migrations) |
+| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 11 migrations) |
 | `web/` | React 19 + Vite 8 + TypeScript 6 web console |
 | `mobile/` | Flutter 3.50.4 app (Riverpod, go_router, generated Dart API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -72,7 +73,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs Flyway migrations at start (10 migrations, schema phase 6)
+- The API container runs Flyway migrations at start (11 migrations, schema phase 7)
 - Services: PostgreSQL, SeaweedFS (storage), ClamAV (malware scan), API, Web (nginx)
 
 ---
@@ -144,7 +145,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 
 ## 🔒 Security Highlights
 
-- **Row-level security** on 23 tenant tables (PostgreSQL RLS)
+- **Row-level security** on 27 tenant tables (PostgreSQL RLS)
 - **Composite foreign keys** prevent cross-tenant data leaks
 - **Least-privilege roles**: `crm_app` (runtime), `crm_owner` (migrations), `crm_platform` (platform ops)
 - **File uploads**: Content-type sniffing by magic bytes, malware scan (ClamAV), 20MB limit, image metadata stripping
@@ -165,7 +166,8 @@ Detailed documentation for each phase:
 | 3 | `docs/phase-3/PHASE_3_REPORT.md` | Lead lifecycle (CRUD, assign, archive, restore, delete, notes, contacts, timeline) |
 | 4 | `docs/phase-4/PHASE_4_REPORT.md` | Pipeline board (Kanban), audit events, settings |
 | 5 | `docs/phase-5/PHASE_5_REPORT.md` | Follow-ups, site visits, reminders, Home screen |
-| 6 | _Next to create_ | Properties, file storage with malware scan |
+| 6 | _Pending write-up_ | Properties, file storage with malware scan |
+| 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 
 ---
 
@@ -219,8 +221,9 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 6 (Properties and Files)
-- **Schema version**: Migration 10, schema_phase `'6'`
-- **Backend tests**: 110
+- **Current phase**: Phase 7 (Import, Export, Bulk Actions, Saved Views, Duplicate Merge)
+- **Schema version**: Migration 11, schema_phase `'7'`
+- **Backend tests**: 119 (including the 50,000-row import job)
 - **Web tests**: 36 (10 files)
-- **E2E journeys**: 5 passing (1, 2, 3, 4, 7)
+- **Mobile**: Phase 7 screens added; Flutter/Dart not installed locally so mobile checks were not re-run
+- **E2E journeys**: 5 in the suite (1, 2, 3, 4, 7); not re-run in this local pass
