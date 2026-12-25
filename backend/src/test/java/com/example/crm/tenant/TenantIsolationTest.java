@@ -284,7 +284,10 @@ class TenantIsolationTest {
                 .containsExactlyInAnyOrder(
                         "attachment",
                         "audit_event",
+                        "export_job",
                         "follow_up_task",
+                        "import_job",
+                        "import_row_error",
                         "idempotency_record",
                         "lead",
                         "lead_activity",
@@ -300,6 +303,7 @@ class TenantIsolationTest {
                         "property",
                         "property_type",
                         "refresh_session",
+                        "saved_view",
                         "site_visit",
                         "tag",
                         "team",

@@ -134,6 +134,38 @@ GRANT SELECT, INSERT, UPDATE ON import_job TO crm_app;
 GRANT SELECT, INSERT, DELETE ON import_row_error TO crm_app;
 GRANT SELECT, INSERT, UPDATE ON export_job TO crm_app;
 
+-- The import error file is stored as a private attachment owned by the import job.
+ALTER TABLE attachment DROP CONSTRAINT attachment_parent_type_check;
+ALTER TABLE attachment ADD CONSTRAINT attachment_parent_type_check
+    CHECK (parent_type IN ('LEAD', 'PROPERTY', 'ORGANIZATION_LOGO', 'IMPORT_JOB'));
+
+-- Background job restart: the runtime login finds unfinished jobs across organisations without a
+-- tenant context (the tables stay protected by row-level security for normal queries).
+CREATE FUNCTION app.lookup_pending_import_jobs()
+RETURNS TABLE (organization_id uuid, id uuid, created_by uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT j.organization_id, j.id, j.created_by
+    FROM public.import_job j
+    WHERE j.status = 'COMMITTING'
+$$;
+
+CREATE FUNCTION app.lookup_pending_export_jobs()
+RETURNS TABLE (organization_id uuid, id uuid, requested_by uuid)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT e.organization_id, e.id, e.requested_by
+    FROM public.export_job e
+    WHERE e.status IN ('QUEUED', 'RUNNING')
+$$;
+
+REVOKE ALL ON FUNCTION app.lookup_pending_import_jobs() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.lookup_pending_export_jobs() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.lookup_pending_import_jobs() TO crm_app;
+GRANT EXECUTE ON FUNCTION app.lookup_pending_export_jobs() TO crm_app;
+
 UPDATE app_metadata
 SET value = '7', updated_at = now()
 WHERE key = 'schema_phase';

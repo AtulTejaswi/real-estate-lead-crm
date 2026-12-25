@@ -82,7 +82,7 @@ public class LeadMergeService {
                     HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "survivorId must be the other lead.");
         }
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            UUID cached = loadIdempotent(orgId, idempotencyKey);
+            UUID cached = loadIdempotent(orgId, scopeFor(userId), idempotencyKey);
             if (cached != null) {
                 return leadService.getLead(orgId, userId, cached);
             }
@@ -201,7 +201,7 @@ public class LeadMergeService {
                 details));
 
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            storeIdempotent(actor.orgId(), idempotencyKey, survivorId);
+            storeIdempotent(actor.orgId(), scopeFor(userId), idempotencyKey, survivorId);
         }
         return leadService.getLead(orgId, userId, survivorId);
     }
@@ -359,13 +359,17 @@ public class LeadMergeService {
         return choices;
     }
 
-    private UUID loadIdempotent(UUID orgId, String key) {
+    private static String scopeFor(UUID userId) {
+        return SCOPE + ":" + userId;
+    }
+
+    private UUID loadIdempotent(UUID orgId, String scope, String key) {
         List<String> rows = jdbc.query(
                 "SELECT response_body::text FROM idempotency_record "
                         + "WHERE organization_id = ? AND scope = ? AND idempotency_key = ?",
                 (rs, rowNum) -> rs.getString(1),
                 orgId,
-                SCOPE,
+                scope,
                 key);
         if (rows.isEmpty()) {
             return null;
@@ -383,12 +387,12 @@ public class LeadMergeService {
         }
     }
 
-    private void storeIdempotent(UUID orgId, String key, UUID survivorId) {
+    private void storeIdempotent(UUID orgId, String scope, String key, UUID survivorId) {
         jdbc.update(
                 "INSERT INTO idempotency_record (organization_id, scope, idempotency_key, response_body) "
                         + "VALUES (?,?,?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING",
                 orgId,
-                SCOPE,
+                scope,
                 key,
                 "{\"leadId\":\"" + survivorId + "\"}");
     }

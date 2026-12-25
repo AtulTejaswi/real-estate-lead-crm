@@ -2,6 +2,19 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 7: Import, export, bulk actions, saved views and duplicate merge
+### Added (2026-12-25)
+- Backend: `V11__phase7_import_export_bulk.sql` adds `saved_view`, `import_job`, `import_row_error` and `export_job` with row-level security and grants (27 tenant tables, schema phase 7), lead merge columns (`merged_into_lead_id`, `merged_at`), `IMPORT_JOB` attachment parent type and the `app.lookup_pending_import_jobs()` / `app.lookup_pending_export_jobs()` functions for job restart. Merged leads are hidden from list, get and duplicate checks.
+- Backend: LEAD-10 saved views (`savedview/SavedViewService`, `SavedViewController`): `GET, POST /saved-views`, `PATCH, DELETE /saved-views/{id}`; per-user views; filters include `hasNextFollowUp=false` and `untouchedDays`.
+- Backend: LEAD-08 bulk actions (`lead/LeadBulkService`, `LeadBulkController`): `POST /leads/bulk` with `ASSIGN`, `CHANGE_STAGE`, `ADD_TAGS`, `REMOVE_TAGS`; per-lead results; Admin or Manager; idempotent.
+- Backend: LEAD-13 duplicate merge (`lead/LeadMergeService`, `LeadMergeController`): `POST /leads/{id}/merge`; history rows copied to the survivor, follow-ups/visits/attachments moved, tags and properties merged, source lead archived and linked; Admin or Manager.
+- Backend: LEAD-07 CSV export (`exports/ExportService`, `ExportController`): `POST /exports` queues a background job for `LEADS`, `FOLLOW_UPS` or `SITE_VISITS` with the Leads filters and role scope (Admin, or Manager with `lead.export`; Agent 403); the CSV neutralises formula injection; `GET /exports/{id}` returns the job with a short-lived signed download link (`org`, `expires`, `signature`); expired link 410, bad signature 403; audited (`EXPORT_REQUESTED`, `EXPORT_COMPLETED`/`EXPORT_FAILED`).
+- Backend: LEAD-06 CSV import (`imports/ImportService`, `ImportController`), Admin only: `POST /imports` (multipart CSV, max 10 MB and 50,000 rows, `Idempotency-Key`), `POST /imports/{id}/mapping`, `POST /imports/{id}/validate` (row errors, duplicate samples), `POST /imports/{id}/commit` (background job, `duplicateStrategy` `SKIP` or `IMPORT_ANYWAY`, `defaultSourceId`, `defaultAssigneeId`), `GET /imports/{id}`. Bad rows do not stop good rows. The job saves the last finished row and resumes after a restart. The error rows are stored as a private attachment (`IMPORT_JOB`) and audited (`IMPORT_UPLOADED`, `IMPORT_MAPPED`, `IMPORT_VALIDATED`, `IMPORT_SUBMITTED`, `IMPORT_COMPLETED`).
+- Backend shared: `shared/csv/CsvFiles` (RFC 4180 parser, formula neutralisation, UTF-8/UTF-16 BOM and windows-1252 fallback decoder) and `shared/jobs/JobConfig` (`crmJobExecutor`).
+- Backend tests: `CsvFilesTest` and `ExportImportHttpTest` (formula injection, signed expiring link, audit events, idempotency, tenant isolation, import validation and error file, resume from last processed row); matrix, migration, RLS and tenant isolation gates updated.
+- Docs: `docs/phase-7/PHASE_7_REPORT.md`.
+- Not done: Web and mobile screens for Phase 7, Playwright journeys, 50,000-row import test.
+
 ## [Unreleased] - Phase 5: Follow-ups and site visits
 ### Added (2026-12-25)
 - Backend: `V9__follow_ups_and_visits.sql` adds `follow_up_task`, `site_visit` and `notification` with row-level security and grants (21 tenant tables, schema phase 5).

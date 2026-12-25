@@ -33,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class AttachmentService {
 
-    private static final List<String> PARENT_TYPES = List.of("LEAD", "PROPERTY", "ORGANIZATION_LOGO");
+    private static final List<String> PARENT_TYPES = List.of("LEAD", "PROPERTY", "ORGANIZATION_LOGO", "IMPORT_JOB");
     private static final String CREATE_SCOPE = "ATTACHMENT_UPLOAD";
 
     private final JdbcTemplate jdbc;
@@ -298,6 +298,20 @@ public class AttachmentService {
                 }
                 if (!actor.orgId().equals(parentId)) {
                     throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Organisation not found.");
+                }
+            }
+            case "IMPORT_JOB" -> {
+                if (!"ADMIN".equals(actor.role())) {
+                    throw new ApiException(
+                            HttpStatus.FORBIDDEN, "FORBIDDEN", "Only Admin can read import error files.");
+                }
+                Long count = jdbc.queryForObject(
+                        "SELECT count(*) FROM import_job WHERE organization_id = ? AND id = ?",
+                        Long.class,
+                        actor.orgId(),
+                        parentId);
+                if (count == null || count == 0) {
+                    throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Import job not found.");
                 }
             }
             default ->

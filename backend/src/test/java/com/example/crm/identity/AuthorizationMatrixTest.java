@@ -860,8 +860,8 @@ class AuthorizationMatrixTest {
                 "POST",
                 "/api/v1/leads/bulk",
                 "/api/v1/leads/bulk",
-                "{\"action\":\"ADD_TAGS\",\"leadIds\":[\"99999999-9999-7999-8999-999999999991\"]," + "\"tagIds\":[\""
-                        + TAG_ID + "\"]}",
+                "{\"action\":\"ASSIGN\",\"leadIds\":[\"99999999-9999-7999-8999-999999999991\"],"
+                        + "\"assigneeId\":null}",
                 null,
                 "matrix-idempotency-key-bulk-01",
                 200,
@@ -908,6 +908,77 @@ class AuthorizationMatrixTest {
                 404,
                 404,
                 404));
+        // Phase 7: CSV import (Admin only) and CSV export (Admin, Manager with lead.export).
+        cases.add(same(
+                "POST",
+                "/api/v1/imports",
+                "/api/v1/imports",
+                "MULTIPART_CSV:name,phone\r\nMatrix Lead,9876543210\r\n",
+                null,
+                "matrix-idempotency-key-import-1",
+                201,
+                403,
+                403));
+        cases.add(same(
+                "GET",
+                "/api/v1/imports/{id}",
+                "/api/v1/imports/" + UUID.randomUUID(),
+                null,
+                null,
+                null,
+                404,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/imports/{id}/mapping",
+                "/api/v1/imports/" + UUID.randomUUID() + "/mapping",
+                "{\"columnMapping\":{\"name\":\"name\",\"phone\":\"phone\"}}",
+                null,
+                null,
+                404,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/imports/{id}/validate",
+                "/api/v1/imports/" + UUID.randomUUID() + "/validate",
+                null,
+                null,
+                null,
+                404,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/imports/{id}/commit",
+                "/api/v1/imports/" + UUID.randomUUID() + "/commit",
+                "{\"duplicateStrategy\":\"SKIP\"}",
+                null,
+                "matrix-idempotency-key-import-commit-1",
+                404,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/exports",
+                "/api/v1/exports",
+                "{\"resource\":\"LEADS\",\"filters\":{}}",
+                null,
+                "matrix-idempotency-key-export-1",
+                202,
+                202,
+                403));
+        cases.add(same(
+                "GET",
+                "/api/v1/exports/{id}",
+                "/api/v1/exports/" + UUID.randomUUID(),
+                null,
+                null,
+                null,
+                404,
+                404,
+                403));
         return cases;
     }
 
@@ -1181,9 +1252,13 @@ class AuthorizationMatrixTest {
     }
 
     private HttpResponse<String> send(String method, Req req, String bearer) throws Exception {
+        boolean multipartCsv = req.body() != null && req.body().startsWith("MULTIPART_CSV:");
         boolean multipart = req.body() != null && req.body().startsWith("MULTIPART:");
         HttpRequest.BodyPublisher publisher;
-        if (multipart) {
+        if (multipartCsv) {
+            publisher = HttpRequest.BodyPublishers.ofByteArray(
+                    multipartCsvBody(req.body().substring("MULTIPART_CSV:".length())));
+        } else if (multipart) {
             publisher = HttpRequest.BodyPublishers.ofByteArray(multipartBody(req.body()));
         } else {
             publisher = req.body() == null
@@ -1191,7 +1266,7 @@ class AuthorizationMatrixTest {
                     : HttpRequest.BodyPublishers.ofString(req.body());
         }
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + req.path()));
-        if (multipart) {
+        if (multipart || multipartCsv) {
             builder.header("Content-Type", "multipart/form-data; boundary=----crmMatrixBoundary");
         } else if (req.body() != null) {
             builder.header("Content-Type", "application/json");
@@ -1207,6 +1282,18 @@ class AuthorizationMatrixTest {
         }
         builder.method(method, publisher);
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static byte[] multipartCsvBody(String csv) {
+        String boundary = "----crmMatrixBoundary";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(("--" + boundary
+                        + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"matrix.csv\"\r\n"
+                        + "Content-Type: text/csv\r\n\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(csv.getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return out.toByteArray();
     }
 
     private static byte[] multipartBody(String encoded) {

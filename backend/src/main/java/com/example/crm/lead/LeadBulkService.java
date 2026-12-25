@@ -68,7 +68,8 @@ public class LeadBulkService {
         if ("AGENT".equals(actor.role())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Agents cannot run bulk actions.");
         }
-        BulkResponse cached = loadIdempotent(orgId, idempotencyKey);
+        String scope = scopeFor(actor.userId());
+        BulkResponse cached = loadIdempotent(orgId, scope, idempotencyKey);
         if (cached != null) {
             return cached;
         }
@@ -165,7 +166,7 @@ public class LeadBulkService {
             }
         }
         BulkResponse response = new BulkResponse(results, succeeded, results.size() - succeeded);
-        storeIdempotent(orgId, idempotencyKey, response);
+        storeIdempotent(orgId, scope, idempotencyKey, response);
         return response;
     }
 
@@ -400,7 +401,7 @@ public class LeadBulkService {
     private LeadRow loadLead(Actor actor, UUID leadId) {
         List<LeadRow> rows = jdbc.query(
                 "SELECT l.id, l.assigned_user_id, l.stage_id, s.category AS stage_category, "
-                        + "ARRAY(SELECT jsonb_array_elements_text(l.tag_ids::jsonb)) AS tags "
+                        + "l.tag_ids AS tags "
                         + "FROM lead l LEFT JOIN pipeline_stage s ON s.organization_id = l.organization_id "
                         + "AND s.id = l.stage_id WHERE l.organization_id = ? AND l.id = ? "
                         + "AND l.merged_into_lead_id IS NULL",
@@ -456,13 +457,17 @@ public class LeadBulkService {
                 toJson(details));
     }
 
-    private BulkResponse loadIdempotent(UUID orgId, String key) {
+    private static String scopeFor(UUID userId) {
+        return SCOPE + ":" + userId;
+    }
+
+    private BulkResponse loadIdempotent(UUID orgId, String scope, String key) {
         List<String> rows = jdbc.query(
                 "SELECT response_body::text FROM idempotency_record "
                         + "WHERE organization_id = ? AND scope = ? AND idempotency_key = ?",
                 (rs, rowNum) -> rs.getString(1),
                 orgId,
-                SCOPE,
+                scope,
                 key);
         if (rows.isEmpty()) {
             return null;
@@ -474,12 +479,12 @@ public class LeadBulkService {
         }
     }
 
-    private void storeIdempotent(UUID orgId, String key, BulkResponse response) {
+    private void storeIdempotent(UUID orgId, String scope, String key, BulkResponse response) {
         jdbc.update(
                 "INSERT INTO idempotency_record (organization_id, scope, idempotency_key, response_body) "
                         + "VALUES (?,?,?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING",
                 orgId,
-                SCOPE,
+                scope,
                 key,
                 toJson(response));
     }
