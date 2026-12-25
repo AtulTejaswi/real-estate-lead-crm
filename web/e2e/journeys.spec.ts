@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { totp } from './totp';
 
 test.describe.configure({ mode: 'serial' });
@@ -10,6 +10,8 @@ const AGENT_PASSWORD = 'Agent-Passphrase-2026!';
 const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;
 
 let adminRecoveryCodes: string[] = [];
+let agentEmail = '';
+let managerEmail = '';
 
 async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Organisation').fill(ORG_SLUG);
@@ -18,14 +20,69 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
-async function inviteAgent(page: Page, name: string, email: string, teamName?: string) {
+async function signInAs(page: Page, email: string, password: string) {
+  await page.goto('/sign-in');
+  await signIn(page, email, password);
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+}
+
+async function goTo(page: Page, label: string) {
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: label, exact: true })
+    .click();
+}
+
+/** A status message. Pages can also show a temporary loading status at the same time. */
+function status(page: Page, text: string): Locator {
+  return page.getByRole('status').filter({ hasText: text });
+}
+
+function uniquePhone(): string {
+  return `98${Math.floor(10000000 + Math.random() * 89999999)}`;
+}
+
+function localDateTime(daysFromToday: number, hour: number, minute = 0): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromToday);
+  date.setHours(hour, minute, 0, 0);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:${pad(minute)}`;
+}
+
+async function selectLead(select: Locator, leadName: string) {
+  const value = await select.locator('option', { hasText: leadName }).first().getAttribute('value');
+  if (!value) {
+    throw new Error(`Lead option not found: ${leadName}`);
+  }
+  await select.selectOption(value);
+}
+
+async function addLead(page: Page, name: string, phone: string) {
+  await page.getByRole('button', { name: 'Add lead' }).click();
+  const form = page.getByRole('form', { name: 'Add lead' });
+  const source = form.locator('select[name="sourceId"]');
+  await expect(source).not.toHaveValue('');
+  await form.locator('input[name="name"]').fill(name);
+  await form.locator('input[name="phone"]').fill(phone);
+  await form.getByRole('button', { name: 'Save lead' }).click();
+  await expect(status(page, 'Lead saved.')).toBeVisible();
+}
+
+async function inviteUser(
+  page: Page,
+  name: string,
+  email: string,
+  role: 'ADMIN' | 'MANAGER' | 'AGENT',
+  teamName?: string,
+) {
   await page.getByRole('link', { name: 'Users' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
   await page.getByRole('button', { name: 'Invite user' }).click();
   const form = page.getByRole('form', { name: 'Invite user' });
   await form.getByLabel('Name').fill(name);
   await form.getByLabel('Email').fill(email);
-  await form.getByLabel('Role').selectOption('AGENT');
+  await form.getByLabel('Role').selectOption(role);
   if (teamName) {
     await form.getByLabel('Team').selectOption({ label: teamName });
   }
@@ -55,12 +112,13 @@ async function activateAndSignIn(page: Page, activationLink: string, email: stri
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 }
 
-test('journey 1: first Admin enrols MFA, configures a team, invites a user and the user signs in', async ({
+test('journey 1: first Admin enrols MFA, configures a team, invites users and the users sign in', async ({
   page,
   browser,
 }) => {
   const teamName = `Sales ${RUN}`;
-  const agentEmail = `agent-${RUN}@acme-e2e.com`;
+  agentEmail = `agent-${RUN}@acme-e2e.com`;
+  managerEmail = `manager-${RUN}@acme-e2e.com`;
 
   await page.goto('/');
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -87,21 +145,183 @@ test('journey 1: first Admin enrols MFA, configures a team, invites a user and t
   await page.getByRole('button', { name: 'Continue to CRM' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
-  // Configure a team (pipeline stage configuration arrives in Phase 3).
+  // Configure a team.
   await page.getByRole('link', { name: 'Teams' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Teams' })).toBeVisible();
   await page.getByLabel('Team name').fill(teamName);
   await page.getByRole('button', { name: 'Create team' }).click();
   await expect(page.getByLabel(`Team name ${teamName}`)).toHaveValue(teamName);
 
-  // Invite an Agent into the new team.
-  const activationLink = await inviteAgent(page, `Agent ${RUN}`, agentEmail, teamName);
-
-  // The invited user accepts the one-time link and signs in.
+  // Invite an Agent and a Manager into the new team.
+  const agentLink = await inviteUser(page, `Agent ${RUN}`, agentEmail, 'AGENT', teamName);
   const agentContext = await browser.newContext();
   const agentPage = await agentContext.newPage();
-  await activateAndSignIn(agentPage, activationLink, agentEmail);
+  await activateAndSignIn(agentPage, agentLink, agentEmail);
   await agentContext.close();
+
+  const managerLink = await inviteUser(page, `Manager ${RUN}`, managerEmail, 'MANAGER', teamName);
+  const managerContext = await browser.newContext();
+  const managerPage = await managerContext.newPage();
+  await activateAndSignIn(managerPage, managerLink, managerEmail);
+  await managerContext.close();
+});
+
+test('journey 2: agent adds a lead, sees a duplicate warning and schedules a follow-up', async ({
+  page,
+}) => {
+  const leadName = `Journey Two ${RUN}`;
+  const duplicateName = `Journey Two Dup ${RUN}`;
+  const phone = uniquePhone();
+
+  await signInAs(page, agentEmail, AGENT_PASSWORD);
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+
+  await addLead(page, leadName, phone);
+
+  // The same phone number again shows a warning. The agent chooses to save anyway.
+  await page.getByRole('button', { name: 'Add lead' }).click();
+  const form = page.getByRole('form', { name: 'Add lead' });
+  await form.locator('input[name="name"]').fill(duplicateName);
+  await form.locator('input[name="phone"]').fill(phone);
+  await form.getByRole('button', { name: 'Save lead' }).click();
+  const warning = form.getByRole('alert');
+  await expect(warning).toContainText('A possible duplicate exists');
+  await expect(warning).toContainText(leadName);
+  await form.getByRole('button', { name: 'Save anyway' }).click();
+  await expect(status(page, 'Lead saved.')).toBeVisible();
+
+  // Schedule a follow-up for the original lead.
+  await goTo(page, 'Follow-ups');
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups' })).toBeVisible();
+  const scheduleForm = page.getByRole('form', { name: 'Schedule follow-up' });
+  await selectLead(scheduleForm.locator('select[name="leadId"]'), leadName);
+  await scheduleForm.locator('select[name="type"]').selectOption('CALL');
+  await scheduleForm.locator('input[name="dueAt"]').fill(localDateTime(1, 10));
+  await scheduleForm.locator('textarea[name="notes"]').fill('Journey 2 follow-up call');
+  await scheduleForm.getByRole('button', { name: 'Schedule follow-up' }).click();
+  await expect(status(page, 'Follow-up scheduled.')).toBeVisible();
+
+  await page
+    .getByRole('group', { name: 'Follow-up view' })
+    .getByRole('button', { name: 'Upcoming' })
+    .click();
+  const row = page.locator('tr', { hasText: leadName });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('CALL');
+  await expect(row).toContainText('OPEN');
+});
+
+test('journey 3: follow-up completed, visit scheduled, outcome recorded and lead Converted', async ({
+  page,
+}) => {
+  const leadName = `Journey Two ${RUN}`;
+
+  await signInAs(page, agentEmail, AGENT_PASSWORD);
+
+  // Complete the follow-up and schedule the next one.
+  await goTo(page, 'Follow-ups');
+  await expect(page.getByRole('heading', { level: 1, name: 'Follow-ups' })).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Follow-up view' })
+    .getByRole('button', { name: 'Upcoming' })
+    .click();
+  const row = page.locator('tr', { hasText: leadName });
+  await expect(row).toContainText('OPEN');
+  await row.getByRole('button', { name: 'Complete' }).click();
+  const completeForm = page.getByRole('form', { name: 'Complete follow-up' });
+  await completeForm.locator('input[name="outcome"]').fill('Interested, wants a site visit');
+  await completeForm.locator('textarea[name="outcomeNote"]').fill('Spoke on call');
+  await completeForm.locator('input[name="scheduleNext"]').check();
+  await completeForm.locator('select[name="nextType"]').selectOption('CALL');
+  await completeForm.locator('input[name="nextDueAt"]').fill(localDateTime(2, 10));
+  await completeForm.getByRole('button', { name: 'Complete task' }).click();
+  await expect(status(page, 'Follow-up completed. The next follow-up is scheduled.')).toBeVisible();
+
+  // Schedule a site visit and record the outcome.
+  await goTo(page, 'Visits');
+  await expect(page.getByRole('heading', { level: 1, name: 'Visits' })).toBeVisible();
+  const visitForm = page.getByRole('form', { name: 'Schedule site visit' });
+  await selectLead(visitForm.locator('select[name="leadId"]'), leadName);
+  const agentSelect = visitForm.locator('select[name="agentId"]');
+  await expect(agentSelect).toBeVisible();
+  await expect(agentSelect).not.toHaveValue('');
+  await visitForm.locator('input[name="scheduledAt"]').fill(localDateTime(1, 11));
+  await visitForm.locator('input[name="location"]').fill('Journey 3 site, Pune');
+  await visitForm.getByRole('button', { name: 'Schedule visit' }).click();
+  await expect(status(page, 'Site visit scheduled.')).toBeVisible();
+
+  const visitRow = page.locator('tr', { hasText: leadName });
+  await expect(visitRow).toContainText('SCHEDULED');
+  await expect(visitRow).toContainText('Journey 3 site, Pune');
+  await visitRow.getByRole('button', { name: 'Record outcome' }).click();
+  const outcomeForm = page.getByRole('form', { name: 'Record visit outcome' });
+  await outcomeForm.locator('select[name="outcome"]').selectOption('COMPLETED');
+  await outcomeForm.locator('textarea[name="feedback"]').fill('Liked the site');
+  await outcomeForm.getByRole('button', { name: 'Save outcome' }).click();
+  await expect(status(page, 'Visit outcome recorded.')).toBeVisible();
+  await expect(page.locator('tr', { hasText: leadName })).toContainText('COMPLETED');
+  await expect(page.locator('tr', { hasText: leadName })).toContainText('Liked the site');
+
+  // Convert the lead and check the timeline.
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await page.getByRole('link', { name: leadName, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(leadName);
+  const stageForm = page.getByRole('form', { name: 'Change stage' });
+  await stageForm.locator('select[name="stageId"]').selectOption({ label: 'Converted' });
+  await stageForm.getByRole('button', { name: 'Change stage' }).click();
+  await expect(status(page, 'Stage changed.')).toBeVisible();
+  await expect(page.locator('.lead-detail-page')).toContainText('Stage: Converted');
+
+  const timeline = page.getByRole('list', { name: 'Lead timeline' });
+  for (const type of [
+    'FOLLOW_UP_CREATED',
+    'FOLLOW_UP_COMPLETED',
+    'VISIT_SCHEDULED',
+    'VISIT_OUTCOME',
+    'STAGE_CHANGED',
+  ]) {
+    await expect(timeline).toContainText(type);
+  }
+});
+
+test('journey 4: lead is marked Lost with a lost reason and a Manager reopens it', async ({
+  page,
+  browser,
+}) => {
+  const leadName = `Journey Four ${RUN}`;
+
+  await signInAs(page, agentEmail, AGENT_PASSWORD);
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await addLead(page, leadName, uniquePhone());
+  await page.getByRole('link', { name: 'Open the lead' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(leadName);
+
+  let stageForm = page.getByRole('form', { name: 'Change stage' });
+  await stageForm.locator('select[name="stageId"]').selectOption({ label: 'Lost' });
+  await stageForm.locator('select[name="lostReasonId"]').selectOption({ label: 'Budget mismatch' });
+  await stageForm.getByRole('button', { name: 'Change stage' }).click();
+  await expect(status(page, 'Stage changed.')).toBeVisible();
+  await expect(page.locator('.lead-detail-page')).toContainText('Stage: Lost');
+
+  const managerContext = await browser.newContext();
+  const managerPage = await managerContext.newPage();
+  await signInAs(managerPage, managerEmail, AGENT_PASSWORD);
+  await goTo(managerPage, 'Leads');
+  await expect(managerPage.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await managerPage.getByRole('link', { name: leadName, exact: true }).click();
+  await expect(managerPage.getByRole('heading', { level: 1 })).toContainText(leadName);
+
+  stageForm = managerPage.getByRole('form', { name: 'Change stage' });
+  await stageForm.locator('select[name="stageId"]').selectOption({ label: 'Interested' });
+  await stageForm.locator('input[name="reason"]').fill('Client budget approved');
+  await stageForm.getByRole('button', { name: 'Change stage' }).click();
+  await expect(status(managerPage, 'Stage changed.')).toBeVisible();
+  await expect(managerPage.locator('.lead-detail-page')).toContainText('Stage: Interested');
+  await expect(managerPage.getByRole('list', { name: 'Lead timeline' })).toContainText('REOPENED');
+  await managerContext.close();
 });
 
 test('journey 7: a deactivated user is cut off on the web', async ({ browser }) => {
@@ -123,7 +343,7 @@ test('journey 7: a deactivated user is cut off on the web', async ({ browser }) 
   await expect(adminPage.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 
   const agentEmail = `cutoff-${RUN}@acme-e2e.com`;
-  const activationLink = await inviteAgent(adminPage, `Cutoff ${RUN}`, agentEmail);
+  const activationLink = await inviteUser(adminPage, `Cutoff ${RUN}`, agentEmail, 'AGENT');
 
   const agentContext = await browser.newContext();
   const agentPage = await agentContext.newPage();

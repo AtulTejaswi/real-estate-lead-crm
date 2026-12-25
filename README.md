@@ -2,7 +2,7 @@
 
 Multi-tenant CRM for real-estate businesses: Flutter mobile app for agents, React web console for admins and managers, Spring Boot API, PostgreSQL. Goal: no enquiry is left without a next action.
 
-**Status: Phase 2 (tenancy, identity and access) is complete (tag `v2.0.0`). Phase 3 (leads), Phase 4 (pipeline and timeline: Kanban board, notes with corrections, contact logs, audit for assignments, reopens and settings) and Phase 5 (follow-ups, site visits, in-app reminders and Home screen) are implemented with tests. See `docs/phase-3/PHASE_3_REPORT.md`, `docs/phase-4/PHASE_4_REPORT.md` and `docs/phase-5/PHASE_5_REPORT.md` for scope, open items and unverified mobile checks. Phase 6 (properties and files) is next.**
+**Status: Phase 2 (tenancy, identity and access) is complete (tag `v2.0.0`). Phase 3 (leads), Phase 4 (pipeline and timeline: Kanban board, notes with corrections, contact logs, audit for assignments, reopens and settings) and Phase 5 (follow-ups, site visits, in-app reminders and Home screen) are implemented with tests. Playwright journeys 1, 2, 3, 4 and 7 pass on the Compose stack. See `docs/phase-3/PHASE_3_REPORT.md`, `docs/phase-4/PHASE_4_REPORT.md` and `docs/phase-5/PHASE_5_REPORT.md` for scope, open items and unverified mobile checks. Phase 6 (properties and files) is next.**
 
 ## Repository map
 
@@ -120,7 +120,7 @@ CI runs all three and fails on a diff.
 | Backend format, Error Prone, tests, jar | `cd backend && ./mvnw -B -ntp verify` | `backend` |
 | Web format, lint, types, tests, build | `cd web && npm run format:check && npm run lint && npm run typecheck && npm test && npm run build` | `web` |
 | Mobile format, analyze, tests | `cd mobile && dart format --output=none --set-exit-if-changed lib test && flutter analyze && flutter test` | `mobile` |
-| Playwright journeys 1 and 7 | `bash infra/scripts/run-e2e.sh` (fresh isolated `crm-e2e` Compose stack on port 18080; needs `.env`, Docker and Playwright Chromium) | `e2e` |
+| Playwright journeys 1, 2, 3, 4 and 7 | `bash infra/scripts/run-e2e.sh` (fresh isolated `crm-e2e` Compose stack on port 18080; needs `.env`, Docker and Playwright Chromium) | `e2e` |
 | Tokens, OpenAPI, generated clients | `python design/generate_tokens.py --check`, `python infra/scripts/validate_openapi.py`, regenerate steps above | `generated` |
 | Secret scan and planted-secret test | `bash infra/scripts/check-planted-secret.sh` (needs gitleaks 8.30.1 on `PATH` or `GITLEAKS_BIN`) | `security` |
 | Licence check (web) | `python infra/scripts/check-licences.py` (needs `web/node_modules`) | `security` |

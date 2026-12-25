@@ -238,7 +238,7 @@ export async function validateSession(): Promise<boolean> {
   }
 }
 
-export async function getMe(): Promise<unknown> {
+export async function getMe(): Promise<MeResponse> {
   const token = getAccessToken();
   if (!token) {
     throw new Error('Not authenticated');
@@ -253,7 +253,7 @@ export async function getMe(): Promise<unknown> {
     throw new Error('Failed to get user info');
   }
 
-  return response.json();
+  return (await response.json()) as MeResponse;
 }
 
 /** Change own password. Requires current password and revokes other sessions. */

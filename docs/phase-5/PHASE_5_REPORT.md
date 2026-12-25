@@ -24,8 +24,15 @@ Date: 2026-12-25. Requirement IDs: TASK-01 to TASK-05, VISIT-01 to VISIT-02, tim
 - `web/src/api/scheduling.ts`: typed API client for follow-ups, site visits and notifications with stable error codes.
 - `HomePage` (`/home`): overdue, due today, upcoming visits and leads without a next action, plus unread notifications with "Mark read".
 - `FollowUpsPage` (`/follow-ups`): Overdue/Today/Upcoming/All views, schedule form with confirm-past-due, and complete (with "Schedule the next follow-up"), reschedule and cancel actions.
-- `VisitsPage` (`/visits`): schedule form with an overlap warning and "Schedule anyway", visit list and outcome form (including reschedule time).
+- `VisitsPage` (`/visits`): schedule form with an overlap warning and "Schedule anyway", visit list and outcome form (including reschedule time). Agents cannot call `GET /users`, so the page loads the signed-in user from `/me` and preselects that agent; Admin and Manager keep the user list.
 - Tests: `web/src/features/followups/FollowUpsPages.test.tsx` covers Home reminders and mark-read, follow-up view switching and completion with a next follow-up, and visit overlap confirmation with outcome recording.
+
+### E2E journeys (Playwright)
+- `web/e2e/journeys.spec.ts` now runs journeys 1, 2, 3, 4 and 7 in serial order. Journey 1 also invites a Manager.
+- Journey 2: the agent adds a lead, sees the duplicate warning for the same phone, saves anyway, and schedules a follow-up that appears in the Upcoming view.
+- Journey 3: the agent completes the follow-up with a next follow-up, schedules a site visit (agent preselected), records the COMPLETED outcome with feedback, moves the lead to Converted, and checks FOLLOW_UP_CREATED, FOLLOW_UP_COMPLETED, VISIT_SCHEDULED, VISIT_OUTCOME and STAGE_CHANGED in the timeline.
+- Journey 4: the agent marks a lead Lost with the required lost reason; a Manager signs in, reopens it to Interested with a reason, and REOPENED appears in the timeline.
+- Runner: `bash infra/scripts/run-e2e.sh` on a fresh `crm-e2e` Compose stack: 5 passed (16.0 s), exit 0.
 
 ### Mobile (written, not run locally because Flutter is not installed)
 - `mobile/lib/features/home/home_screen.dart`: Home counts (overdue, today, visits, leads without a next action), lists, unread notifications with mark-read, and a link to site visits.
@@ -43,11 +50,12 @@ Date: 2026-12-25. Requirement IDs: TASK-01 to TASK-05, VISIT-01 to VISIT-02, tim
 ## Commands and results
 - Backend `./mvnw verify` (Spotless, Error Prone with `-Werror`, 103 tests): 103 tests, 0 failures, 0 errors, 0 skipped, build success. This includes `FollowUpHttpTest` (3), `VisitHttpTest` (2), `NotificationReminderTest` (2), `AuthorizationMatrixTest` (5), `ContractTest` (1), `RowLevelSecurityTest` (9), `TenantIsolationTest` (5) and `FlywayMigrationTest` (1).
 - Web: `npm run lint`, `npm run typecheck`, `npm test` (10 files, 36 tests), `npm run build` and `npm run format:check` all pass.
+- E2E: `bash infra/scripts/run-e2e.sh` on a fresh `crm-e2e` Compose stack: 5 passed (16.0 s), exit 0 (journeys 1, 2, 3, 4 and 7).
 - Mobile: not run (`flutter` is not installed).
 
 ## Not done / known risks
 - Mobile `flutter analyze`, `flutter test` and `dart format` were not run: Flutter is not installed on this machine. The widget and unit tests are written but unverified.
 - On-device local notifications (plugin wiring, device reboot, OS permission dialog) were not tested on a device. The scheduler logic and its reboot/permission-denied behaviour are covered by pure Dart tests only.
-- E2E journeys 2 to 4 were not run in this pass (Playwright stack not started). Journey 3 needs the follow-up/visit UI plus Converted; the backend flow is covered by `FollowUpHttpTest` and `VisitHttpTest`.
+- E2E journeys 5, 6 and 8 belong to later phases and are not in this pass.
 - Site visit property linking is stored as an id only; the `properties` table and foreign key come in Phase 6.
 - Visit overlap uses a fixed one-hour slot per visit; configurable visit duration is not in the contract.

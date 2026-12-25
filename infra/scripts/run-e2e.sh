@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 2 S7: run Playwright journeys 1 and 7 on a fresh Compose stack.
+# Run Playwright journeys 1, 2, 3, 4 and 7 on a fresh Compose stack.
 # Resets the isolated crm-e2e Compose volumes, builds the stack, bootstraps the first Admin, then runs Playwright.
 set -euo pipefail
 

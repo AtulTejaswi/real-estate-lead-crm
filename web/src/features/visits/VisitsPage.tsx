@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { getMe, type MeResponse } from '../../api/auth';
 import { listLeads, newIdempotencyKey } from '../../api/leads';
 import { listUsers } from '../../api/users';
 import {
@@ -79,19 +80,27 @@ export function VisitsPage() {
       .finally(() => {
         if (active) setLoading(false);
       });
-    listUsers({ size: 100 })
-      .then((page) => {
+    // Agents cannot list users, so they schedule visits for themselves.
+    void (async () => {
+      try {
+        const me: MeResponse = await getMe();
         if (!active) return;
-        setAgents(
-          page.items
-            .filter((user) => user.status === 'ACTIVE')
-            .map((user) => ({ id: user.id, name: user.name })),
-        );
-        setAgentId((current) => current || (page.items[0]?.id ?? ''));
-      })
-      .catch(() => {
+        if (me.role === 'AGENT') {
+          setAgents([{ id: me.id, name: me.name }]);
+          setAgentId(me.id);
+          return;
+        }
+        const page = await listUsers({ size: 100 });
+        if (!active) return;
+        const activeUsers = page.items
+          .filter((user) => user.status === 'ACTIVE')
+          .map((user) => ({ id: user.id, name: user.name }));
+        setAgents(activeUsers);
+        setAgentId((current) => current || (activeUsers[0]?.id ?? ''));
+      } catch {
         if (active) setAgents([]);
-      });
+      }
+    })();
     return () => {
       active = false;
     };

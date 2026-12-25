@@ -83,7 +83,7 @@ jobs:
         run: flutter test
 
   e2e:
-    name: E2E - Playwright journeys 1 and 7 on Compose stack
+    name: E2E - Playwright journeys 1, 2, 3, 4 and 7 on Compose stack
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

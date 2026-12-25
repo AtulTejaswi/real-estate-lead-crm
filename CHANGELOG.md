@@ -11,8 +11,9 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Backend tests: `FollowUpHttpTest` (timezone boundaries, past due, idempotency, reschedule/complete/next/cancel, scope, timeline), `VisitHttpTest` (overlap, confirm, outcomes, scope, timeline), `NotificationReminderTest` (due/overdue/visit reminders, masking, restart-safe dedupe, read, user isolation); matrix, contract, RLS, isolation and migration gates updated.
 - Web: `HomePage`, `FollowUpsPage`, `VisitsPage`, typed `scheduling.ts` API client and `FollowUpsPages.test.tsx`.
 - Mobile: Home, Follow-ups and Visits screens, reminder text masking, local reminder scheduler with permission-denied and reboot restore logic, and tests (written, not run locally; Flutter is not installed).
+- E2E: Playwright journeys 2, 3 and 4 added to `web/e2e/journeys.spec.ts` (duplicate warning and follow-up scheduling; follow-up completion, visit outcome, Converted and timeline entries; Lost with lost reason and Manager reopen). Journey 1 also invites a Manager. `VisitsPage` now preselects the signed-in Agent from `/me` because Agents cannot list users. `bash infra/scripts/run-e2e.sh` on a fresh Compose stack: 5 passed (journeys 1, 2, 3, 4 and 7).
 - Docs: `docs/phase-5/PHASE_5_REPORT.md`.
-- Not done: e2e journeys 2 to 4; native local-notification plugin adapter and device test; mobile verification locally.
+- Not done: native local-notification plugin adapter and device test; mobile verification locally.
 
 ## [Unreleased] - Phase 4: Pipeline and timeline
 ### Added (2026-12-25)

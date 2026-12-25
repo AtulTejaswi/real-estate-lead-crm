@@ -232,7 +232,9 @@ describe('Home, follow-ups and visits pages', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = urlOf(input);
       const method = init?.method ?? 'GET';
-      if (url === '/api/v1/me') return Promise.resolve(json({ id: 'agent-1', name: 'Ravi' }));
+      if (url === '/api/v1/me') {
+        return Promise.resolve(json({ id: 'agent-1', name: 'Ravi Kumar', role: 'AGENT' }));
+      }
       if (url.startsWith('/api/v1/leads')) return Promise.resolve(json(page([leadSummary])));
       if (url.startsWith('/api/v1/users')) {
         return Promise.resolve(
@@ -297,6 +299,7 @@ describe('Home, follow-ups and visits pages', () => {
     expect(await screen.findByText('Pune site')).toBeInTheDocument();
 
     const form = screen.getByRole('form', { name: 'Schedule site visit' });
+    expect(await within(form).findByLabelText('Agent')).toHaveValue('agent-1');
     fireEvent.change(within(form).getByLabelText('Time'), {
       target: { value: '2027-01-05T10:00' },
     });
@@ -313,8 +316,10 @@ describe('Home, follow-ups and visits pages', () => {
     );
     const secondBody = JSON.parse(createCalls[1]?.[1]?.body as string) as {
       confirmOverlap?: boolean;
+      agentId?: string;
     };
     expect(secondBody.confirmOverlap).toBe(true);
+    expect(secondBody.agentId).toBe('agent-1');
 
     await user.click(await screen.findByRole('button', { name: 'Record outcome' }));
     const outcomeForm = screen.getByRole('form', { name: 'Record visit outcome' });
