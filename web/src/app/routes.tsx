@@ -15,6 +15,7 @@ import { FollowUpsPage } from '../features/followups/FollowUpsPage';
 import { HomePage } from '../features/home/HomePage';
 import { VisitsPage } from '../features/visits/VisitsPage';
 import { PropertiesPage, ReportsPage, SettingsPage } from '../features/shell/ShellPages';
+import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -39,6 +40,7 @@ export const routes: RouteObject[] = [
       { path: 'follow-ups', element: <FollowUpsPage /> },
       { path: 'visits', element: <VisitsPage /> },
       { path: 'properties', element: <PropertiesPage /> },
+      { path: 'properties/:id', element: <PropertyDetailPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },

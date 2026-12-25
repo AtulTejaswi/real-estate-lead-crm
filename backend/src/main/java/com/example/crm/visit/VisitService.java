@@ -143,7 +143,8 @@ public class VisitService {
 
         String fromJoins = " FROM site_visit v"
                 + " JOIN lead l ON l.organization_id = v.organization_id AND l.id = v.lead_id"
-                + " JOIN user_account a ON a.organization_id = v.organization_id AND a.id = v.agent_id";
+                + " JOIN user_account a ON a.organization_id = v.organization_id AND a.id = v.agent_id"
+                + " LEFT JOIN property p ON p.organization_id = v.organization_id AND p.id = v.property_id";
         Long total = jdbc.queryForObject("SELECT count(*)" + fromJoins + where, Long.class, args.toArray());
         long totalElements = total == null ? 0 : total;
 
@@ -151,7 +152,8 @@ public class VisitService {
         pageArgs.add(size);
         pageArgs.add(page * size);
 
-        String sql = "SELECT v.id, v.lead_id, l.name AS lead_name, l.lead_number, v.property_id, v.agent_id, "
+        String sql = "SELECT v.id, v.lead_id, l.name AS lead_name, l.lead_number, v.property_id, "
+                + "p.name AS property_name, v.agent_id, "
                 + "a.name AS agent_name, v.scheduled_at, v.location, v.status, v.notes, v.feedback, v.outcome_at, "
                 + "v.created_at, v.updated_at, v.version"
                 + fromJoins
@@ -183,6 +185,7 @@ public class VisitService {
         boolean confirmOverlap = optionalBoolean(body, "confirmOverlap", false);
 
         loadLeadInScope(actor, leadId);
+        validateProperty(actor, propertyId);
         validateAgent(actor, agentId, scheduledAt, null, confirmOverlap);
 
         UUID id = Uuids.v7();
@@ -252,6 +255,7 @@ public class VisitService {
 
         if (body.containsKey("propertyId")) {
             propertyId = optionalUuid(body, "propertyId");
+            validateProperty(actor, propertyId);
             sets.add("property_id = ?");
             args.add(propertyId);
         }
@@ -464,6 +468,20 @@ public class VisitService {
         return false;
     }
 
+    private void validateProperty(Actor actor, UUID propertyId) {
+        if (propertyId == null) {
+            return;
+        }
+        Long count = jdbc.queryForObject(
+                "SELECT count(*) FROM property WHERE organization_id = ? AND id = ?",
+                Long.class,
+                actor.orgId(),
+                propertyId);
+        if (count == null || count == 0) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyId is invalid.");
+        }
+    }
+
     private void validateAgent(
             Actor actor, UUID agentId, Instant scheduledAt, UUID excludeVisitId, boolean confirmOverlap) {
         List<UUID> teamRows = jdbc.query(
@@ -506,11 +524,13 @@ public class VisitService {
 
     private SiteVisitView loadVisit(UUID orgId, UUID visitId) {
         List<SiteVisitView> rows = jdbc.query(
-                "SELECT v.id, v.lead_id, l.name AS lead_name, l.lead_number, v.property_id, v.agent_id, "
+                "SELECT v.id, v.lead_id, l.name AS lead_name, l.lead_number, v.property_id, "
+                        + "p.name AS property_name, v.agent_id, "
                         + "a.name AS agent_name, v.scheduled_at, v.location, v.status, v.notes, v.feedback, "
                         + "v.outcome_at, v.created_at, v.updated_at, v.version FROM site_visit v "
                         + "JOIN lead l ON l.organization_id = v.organization_id AND l.id = v.lead_id "
                         + "JOIN user_account a ON a.organization_id = v.organization_id AND a.id = v.agent_id "
+                        + "LEFT JOIN property p ON p.organization_id = v.organization_id AND p.id = v.property_id "
                         + "WHERE v.organization_id = ? AND v.id = ?",
                 (rs, rowNum) -> mapVisit(rs),
                 orgId,
@@ -522,10 +542,13 @@ public class VisitService {
         UUID leadId = rs.getObject("lead_id", UUID.class);
         UUID agentId = rs.getObject("agent_id", UUID.class);
         UUID propertyId = rs.getObject("property_id", UUID.class);
+        String propertyName = rs.getString("property_name");
         return new SiteVisitView(
                 rs.getObject("id", UUID.class),
                 new LeadRef(leadId, rs.getString("lead_name"), rs.getString("lead_number")),
-                propertyId == null ? null : new PropertyRef(propertyId, "Property"),
+                propertyId == null
+                        ? null
+                        : new PropertyRef(propertyId, propertyName == null ? "Property" : propertyName),
                 new UserRef(agentId, rs.getString("agent_name")),
                 rs.getTimestamp("scheduled_at").toInstant(),
                 rs.getString("location"),

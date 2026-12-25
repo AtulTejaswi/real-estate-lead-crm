@@ -29,6 +29,10 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
 
 crm:
   auth:
@@ -44,6 +48,16 @@ crm:
       base-seconds: 30
       max-seconds: 900
       quiet-minutes: 60
+  files:
+    storage-dir: ${STORAGE_DIR:./data/attachments}
+    scanner: ${FILE_SCANNER:clamav}
+    clamav:
+      host: ${CLAMAV_HOST:localhost}
+      port: ${CLAMAV_PORT:3310}
+      timeout-ms: 5000
+    signing-key: ${FILES_SIGNING_KEY:integration-test-files-signing-key-32-bytes!}
+    download-ttl-seconds: 900
+    max-size-bytes: 20971520
 
 server:
   port: ${SERVER_PORT:8080}

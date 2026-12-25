@@ -1361,6 +1361,68 @@ public class LeadService {
         return false;
     }
 
+    /** PROP-02: replace the lead's interested properties (Admin or Manager, lead in scope). */
+    @Transactional
+    public LeadResponse setInterestedProperties(UUID orgId, UUID userId, UUID leadId, Map<String, Object> body) {
+        setTenant(orgId);
+        ActorContext actor = loadActor(orgId, userId);
+        requireAdminOrManager(actor, "link properties to");
+        LeadResponse current = loadLead(actor.orgId(), leadId);
+        if (current == null || !inScope(actor, leadId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
+        }
+        if (body == null || !(body.get("propertyIds") instanceof List<?> raw)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyIds is required.");
+        }
+        if (raw.size() > 50) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyIds must have at most 50 items.");
+        }
+        java.util.LinkedHashSet<UUID> ids = new java.util.LinkedHashSet<>();
+        for (Object item : raw) {
+            if (!(item instanceof String text)) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyIds must contain UUIDs.");
+            }
+            try {
+                if (!ids.add(UUID.fromString(text))) {
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyIds must be unique.");
+                }
+            } catch (IllegalArgumentException e) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "propertyIds must contain UUIDs.");
+            }
+        }
+        for (UUID propertyId : ids) {
+            Long count = jdbc.queryForObject(
+                    "SELECT count(*) FROM property WHERE organization_id = ? AND id = ? AND archived_at IS NULL",
+                    Long.class,
+                    actor.orgId(),
+                    propertyId);
+            if (count == null || count == 0) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "VALIDATION_FAILED",
+                        "propertyIds contains an invalid property.");
+            }
+        }
+        String array = ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(",", "{", "}"));
+        int updated = jdbc.update(
+                "UPDATE lead SET interested_property_ids = CAST(? AS uuid[]), version = version + 1,"
+                        + " updated_at = now(), updated_by = ? WHERE organization_id = ? AND id = ? AND version = ?",
+                array,
+                actor.userId(),
+                actor.orgId(),
+                leadId,
+                current.version());
+        if (updated == 0) {
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+        }
+        return loadLead(actor.orgId(), leadId);
+    }
+
     private LeadResponse loadLead(UUID orgId, UUID leadId) {
         List<LeadResponse> rows = jdbc.query(
                 "SELECT l.id, l.lead_number, l.name, l.phone_e164, l.phone_raw, l.alternate_phone_e164, l.email, "

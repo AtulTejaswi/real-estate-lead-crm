@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -244,6 +245,19 @@ public class LeadController {
         LeadService.ActivityResponse view =
                 leadService.logContact(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, body);
         return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @PutMapping("/{id}/properties")
+    public ResponseEntity<LeadService.LeadResponse> setInterestedProperties(
+            @RequestHeader("Authorization") String authHeader,
+            @PathVariable("id") UUID id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Jwt jwt = decode(authHeader);
+        LeadService.LeadResponse view =
+                leadService.setInterestedProperties(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, body);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.ETAG, etag(view.version()))
+                .body(view);
     }
 
     @GetMapping("/{id}/activities")

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getMe, type MeResponse } from '../../api/auth';
 import { listLeads, newIdempotencyKey } from '../../api/leads';
+import { listProperties, type PropertyResponse } from '../../api/properties';
 import { listUsers } from '../../api/users';
 import {
   ApiError,
@@ -26,6 +27,8 @@ function toIso(localDateTime: string): string {
 export function VisitsPage() {
   const [visits, setVisits] = useState<SiteVisit[]>([]);
   const [leads, setLeads] = useState<{ id: string; name: string; leadNumber: string }[]>([]);
+  const [properties, setProperties] = useState<PropertyResponse[]>([]);
+  const [propertyId, setPropertyId] = useState('');
   const [agents, setAgents] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,8 +63,8 @@ export function VisitsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([listSiteVisits({ size: 50 }), listLeads({ size: 100 })])
-      .then(([page, leadPage]) => {
+    Promise.all([listSiteVisits({ size: 50 }), listLeads({ size: 100 }), listProperties({ size: 100 })])
+      .then(([page, leadPage, propertyPage]) => {
         if (!active) return;
         setVisits(page.items);
         setLeads(
@@ -71,6 +74,7 @@ export function VisitsPage() {
             leadNumber: lead.leadNumber,
           })),
         );
+        setProperties(propertyPage.items);
         setLeadId((current) => current || (leadPage.items[0]?.id ?? ''));
         setError(null);
       })
@@ -114,6 +118,7 @@ export function VisitsPage() {
       await createSiteVisit(
         {
           leadId,
+          propertyId: propertyId || undefined,
           agentId,
           scheduledAt: toIso(scheduledAt),
           location,
@@ -241,6 +246,21 @@ export function VisitsPage() {
             </label>
           )}
           <label>
+            Property
+            <select
+              name="propertyId"
+              value={propertyId}
+              onChange={(e) => setPropertyId(e.target.value)}
+            >
+              <option value="">None</option>
+              {properties.map((property) => (
+                <option key={property.id} value={property.id}>
+                  {property.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Time
             <input
               name="scheduledAt"
@@ -289,6 +309,7 @@ export function VisitsPage() {
           <thead>
             <tr>
               <th>Lead</th>
+              <th>Property</th>
               <th>Agent</th>
               <th>Time</th>
               <th>Location</th>
@@ -305,6 +326,7 @@ export function VisitsPage() {
                     {visit.lead.leadNumber} {visit.lead.name}
                   </Link>
                 </td>
+                <td>{visit.property?.name ?? ''}</td>
                 <td>{visit.agent.name}</td>
                 <td>{new Date(visit.scheduledAt).toLocaleString()}</td>
                 <td>{visit.location}</td>

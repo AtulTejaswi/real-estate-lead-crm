@@ -282,6 +282,7 @@ class TenantIsolationTest {
         assertThat(rlsTables)
                 .as("every tenant table with row level security must be checked for zero rows")
                 .containsExactlyInAnyOrder(
+                        "attachment",
                         "audit_event",
                         "follow_up_task",
                         "idempotency_record",
@@ -296,6 +297,7 @@ class TenantIsolationTest {
                         "notification",
                         "one_time_token",
                         "pipeline_stage",
+                        "property",
                         "property_type",
                         "refresh_session",
                         "site_visit",

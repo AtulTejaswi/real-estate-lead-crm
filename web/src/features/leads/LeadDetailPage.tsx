@@ -2,6 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { listUsers } from '../../api/users';
 import {
+  listProperties,
+  putLeadProperties,
+  uploadAttachment,
+  getAttachmentDownloadUrl,
+  deleteAttachment,
+  newIdempotencyKey,
+  type AttachmentResponse,
+  type PropertyResponse,
+} from '../../api/properties';
+import {
   addLeadNote,
   archiveLead,
   assignLead,
@@ -57,6 +67,11 @@ export function LeadDetailPage() {
   const [noteText, setNoteText] = useState('');
   const [correctingId, setCorrectingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [properties, setProperties] = useState<PropertyResponse[]>([]);
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<AttachmentResponse[]>([]);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   const applyLead = (value: LeadResponse) => {
     setLead(value);
@@ -70,6 +85,7 @@ export function LeadDetailPage() {
     setDoNotContact(value.doNotContact);
     setStageId(value.stage.id);
     setAssigneeId(value.assignedUser?.id ?? '');
+    setSelectedPropertyIds(value.interestedPropertyIds ?? []);
   };
 
   const loadActivities = async (leadId: string) => {
@@ -84,13 +100,20 @@ export function LeadDetailPage() {
   useEffect(() => {
     if (!id) return;
     let active = true;
-    Promise.all([getLead(id), listStages(), listSources(), listLostReasons()])
-      .then(([loaded, stageList, sourceList, reasonList]) => {
+    Promise.all([
+      getLead(id),
+      listStages(),
+      listSources(),
+      listLostReasons(),
+      listProperties({ size: 100 }),
+    ])
+      .then(([loaded, stageList, sourceList, reasonList, propertyPage]) => {
         if (!active) return;
         applyLead(loaded);
         setStages(stageList);
         setSources(sourceList);
         setLostReasons(reasonList);
+        setProperties(propertyPage.items);
         setError(null);
         void loadActivities(id);
       })
@@ -111,6 +134,56 @@ export function LeadDetailPage() {
       active = false;
     };
   }, [id]);
+
+  const handleSaveProperties = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lead) return;
+    void run(async () => {
+      const updated = await putLeadProperties(lead.id, selectedPropertyIds);
+      applyLead(updated);
+      await loadActivities(lead.id);
+    }, 'Interested properties saved.');
+  };
+
+  const handleUploadAttachment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lead || !uploadFile) return;
+    setUploading(true);
+    setError(null);
+    setStatus(null);
+    try {
+      const created = await uploadAttachment(
+        { parentType: 'LEAD', parentId: lead.id, file: uploadFile },
+        newIdempotencyKey(),
+      );
+      setAttachments((current) => [created, ...current]);
+      setUploadFile(null);
+      setStatus('Attachment uploaded.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload the attachment.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDownloadAttachment = async (attachment: AttachmentResponse) => {
+    try {
+      const result = await getAttachmentDownloadUrl(attachment.id);
+      window.open(result.url, '_blank', 'noopener');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not get the download link.');
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment: AttachmentResponse) => {
+    try {
+      await deleteAttachment(attachment.id);
+      setAttachments((current) => current.filter((item) => item.id !== attachment.id));
+      setStatus('Attachment deleted.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not delete the attachment.');
+    }
+  };
 
   const run = async (action: () => Promise<void>, success: string) => {
     setSubmitting(true);
@@ -493,6 +566,70 @@ export function LeadDetailPage() {
           </button>
         ) : null}
       </form>
+
+      <h2>Interested properties</h2>
+      <form
+        className="form-stack"
+        aria-label="Interested properties"
+        onSubmit={handleSaveProperties}
+      >
+        {properties.length === 0 ? (
+          <p>No properties available.</p>
+        ) : (
+          properties.map((property) => (
+            <label key={property.id}>
+              <input
+                type="checkbox"
+                checked={selectedPropertyIds.includes(property.id)}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setSelectedPropertyIds((current) => [...current, property.id]);
+                  } else {
+                    setSelectedPropertyIds((current) => current.filter((id) => id !== property.id));
+                  }
+                }}
+              />
+              {property.name}
+            </label>
+          ))
+        )}
+        <button type="submit" disabled={submitting}>
+          Save interested properties
+        </button>
+      </form>
+
+      <h2>Attachments</h2>
+      <form
+        className="form-stack"
+        aria-label="Upload attachment"
+        onSubmit={(e) => void handleUploadAttachment(e)}
+      >
+        <label>
+          File
+          <input type="file" onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)} />
+        </label>
+        <button type="submit" disabled={uploading || !uploadFile}>
+          {uploading ? 'Uploading…' : 'Upload'}
+        </button>
+      </form>
+      {attachments.length > 0 ? (
+        <ul aria-label="Lead attachments">
+          {attachments.map((attachment) => (
+            <li key={attachment.id}>
+              {attachment.fileName} ({attachment.contentType}, {attachment.sizeBytes} bytes,{' '}
+              {attachment.scanStatus})
+              <button type="button" onClick={() => void handleDownloadAttachment(attachment)}>
+                Download
+              </button>
+              <button type="button" onClick={() => void handleDeleteAttachment(attachment)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No attachments uploaded in this session.</p>
+      )}
 
       <h2>Timeline</h2>
       {activities.length === 0 ? (

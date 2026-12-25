@@ -23,6 +23,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -96,6 +98,17 @@ public class ApiExceptionHandler {
                 "The HTTP method is not supported for this resource.",
                 request,
                 null);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ProblemDetail> handleTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "FILE_TOO_LARGE", "File is too large.", request, null);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ProblemDetail> handleMissingPart(
+            MissingServletRequestPartException ex, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "A required part is missing.", request, null);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)

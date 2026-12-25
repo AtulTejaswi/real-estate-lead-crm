@@ -3,6 +3,7 @@ package com.example.crm.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.crm.shared.security.JwtService;
+import java.io.ByteArrayOutputStream;
 import java.io.Reader;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -104,6 +105,8 @@ class AuthorizationMatrixTest {
         registry.add("spring.datasource.password", () -> "crm_app_test");
         registry.add("spring.flyway.user", () -> "crm_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+        registry.add("crm.files.scanner", () -> "stub");
+        registry.add("crm.files.storage-dir", () -> System.getProperty("java.io.tmpdir") + "/crm-matrix-files");
     }
 
     @LocalServerPort
@@ -745,6 +748,79 @@ class AuthorizationMatrixTest {
                 404,
                 404,
                 404));
+        cases.add(same(
+                "PUT",
+                "/api/v1/leads/{id}/properties",
+                "/api/v1/leads/" + missingId + "/properties",
+                "{\"propertyIds\":[]}",
+                null,
+                null,
+                404,
+                404,
+                403));
+        cases.add(same("GET", "/api/v1/properties", "/api/v1/properties", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/properties",
+                "/api/v1/properties",
+                "{\"name\":\"Matrix Property\"}",
+                null,
+                null,
+                201,
+                201,
+                403));
+        cases.add(same(
+                "GET", "/api/v1/properties/{id}", "/api/v1/properties/" + missingId, null, null, null, 404, 404, 404));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/properties/{id}",
+                "/api/v1/properties/" + missingId,
+                "{\"name\":\"Matrix Property Patched\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                403));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/properties/{id}",
+                "/api/v1/properties/" + missingId,
+                null,
+                "\"0\"",
+                null,
+                404,
+                404,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/attachments",
+                "/api/v1/attachments",
+                "MULTIPART:ORGANIZATION_LOGO:" + ORG_ID,
+                null,
+                "matrix-idempotency-key-attachment-1",
+                201,
+                403,
+                403));
+        cases.add(same(
+                "GET",
+                "/api/v1/attachments/{id}/download-url",
+                "/api/v1/attachments/" + missingId + "/download-url",
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/attachments/{id}",
+                "/api/v1/attachments/" + missingId,
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
         cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
         cases.add(same(
                 "POST",
@@ -1025,7 +1101,13 @@ class AuthorizationMatrixTest {
                         "POST", "/api/v1/users/" + userId + "/deactivate", "{\"reassignToUserId\":null}", "\"0\""),
                 new TargetReq("POST", "/api/v1/users/" + userId + "/reset-link", null, null),
                 new TargetReq("PATCH", "/api/v1/teams/" + teamId, "{\"name\":\"Hack\"}", null),
-                new TargetReq("DELETE", "/api/v1/teams/" + teamId, null, null));
+                new TargetReq("DELETE", "/api/v1/teams/" + teamId, null, null),
+                new TargetReq("GET", "/api/v1/properties/" + userId, null, null),
+                new TargetReq("PATCH", "/api/v1/properties/" + userId, "{\"name\":\"Hack\"}", "\"0\""),
+                new TargetReq("DELETE", "/api/v1/properties/" + userId, null, "\"0\""),
+                new TargetReq("PUT", "/api/v1/leads/" + userId + "/properties", "{\"propertyIds\":[]}", null),
+                new TargetReq("GET", "/api/v1/attachments/" + userId + "/download-url", null, null),
+                new TargetReq("DELETE", "/api/v1/attachments/" + userId, null, null));
     }
 
     private void assertStatus(int expected, String method, String path, String body, String ifMatch, String bearer)
@@ -1046,11 +1128,19 @@ class AuthorizationMatrixTest {
     }
 
     private HttpResponse<String> send(String method, Req req, String bearer) throws Exception {
-        HttpRequest.BodyPublisher publisher = req.body() == null
-                ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofString(req.body());
+        boolean multipart = req.body() != null && req.body().startsWith("MULTIPART:");
+        HttpRequest.BodyPublisher publisher;
+        if (multipart) {
+            publisher = HttpRequest.BodyPublishers.ofByteArray(multipartBody(req.body()));
+        } else {
+            publisher = req.body() == null
+                    ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(req.body());
+        }
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + req.path()));
-        if (req.body() != null) {
+        if (multipart) {
+            builder.header("Content-Type", "multipart/form-data; boundary=----crmMatrixBoundary");
+        } else if (req.body() != null) {
             builder.header("Content-Type", "application/json");
         }
         if (bearer != null) {
@@ -1064,6 +1154,26 @@ class AuthorizationMatrixTest {
         }
         builder.method(method, publisher);
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static byte[] multipartBody(String encoded) {
+        String[] parts = encoded.split(":", 3);
+        String boundary = "----crmMatrixBoundary";
+        byte[] png = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"parentType\"\r\n\r\n" + parts[1]
+                        + "\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(
+                ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"parentId\"\r\n\r\n" + parts[2] + "\r\n")
+                        .getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(("--" + boundary
+                        + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"logo.png\"\r\n"
+                        + "Content-Type: image/png\r\n\r\n")
+                .getBytes(StandardCharsets.UTF_8));
+        out.writeBytes(png);
+        out.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return out.toByteArray();
     }
 
     private String token(UUID userId, UUID orgId, String role) {

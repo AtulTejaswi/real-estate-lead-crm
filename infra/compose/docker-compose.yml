@@ -29,7 +29,9 @@ services:
     networks:
       - internal
 
-  # Object storage for documents and media. Not called by the API until Phase 6.
+  # Object storage service available for future S3-backed attachments. The API currently stores
+  # attachment bytes on the private files-data volume (FileSystemObjectStorage) and does not call
+  # this service yet.
   storage:
     image: chrislusf/seaweedfs:4.59
     restart: unless-stopped
@@ -39,7 +41,7 @@ services:
     networks:
       - internal
 
-  # Virus scanning for uploaded files. Not called by the API until Phase 6.
+  # Virus scanning for uploaded files. Called by the API with the clamd INSTREAM protocol (FILE-01).
   clamav:
     image: clamav/clamav:1.5.5
     restart: unless-stopped
@@ -70,6 +72,10 @@ services:
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-change-me-local-only}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
+      STORAGE_DIR: /data/files
+      FILES_SIGNING_KEY: ${FILES_SIGNING_KEY:-change-me-local-only-files-signing-key}
+    volumes:
+      - files-data:/data/files
     depends_on:
       db:
         condition: service_healthy
@@ -110,3 +116,4 @@ networks:
 volumes:
   db-data:
   storage-data:
+  files-data:

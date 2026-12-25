@@ -74,7 +74,9 @@ class RowLevelSecurityTest {
             "idempotency_record",
             "follow_up_task",
             "site_visit",
-            "notification");
+            "notification",
+            "property",
+            "attachment");
 
     @Container
     static PostgreSQLContainer<?> postgres =
@@ -168,7 +170,7 @@ class RowLevelSecurityTest {
                             app,
                             "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
                                     + "AND policyname = 'tenant_isolation'"))
-                    .isEqualTo(21);
+                    .isEqualTo(23);
         }
 
         try (Connection app = appConnection()) {

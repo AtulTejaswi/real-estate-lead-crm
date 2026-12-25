@@ -8,6 +8,7 @@ import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.model.SimpleResponse;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.example.crm.shared.security.JwtService;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -69,6 +70,8 @@ class ContractTest {
         registry.add("spring.datasource.password", () -> "crm_app_test");
         registry.add("spring.flyway.user", () -> "crm_owner");
         registry.add("spring.flyway.password", () -> OWNER_PASSWORD);
+        registry.add("crm.files.scanner", () -> "stub");
+        registry.add("crm.files.storage-dir", () -> System.getProperty("java.io.tmpdir") + "/crm-contract-files");
     }
 
     @LocalServerPort
@@ -599,6 +602,72 @@ class ContractTest {
                 call("POST", "/api/v1/notifications/" + UUID.randomUUID() + "/read", null, admin, null, null);
         assertValid(validator, "/notifications/{id}/read", "POST", missingNotification, 404);
 
+        // Properties and attachments (Phase 6).
+        HttpResponse<String> createProperty = call(
+                "POST",
+                "/api/v1/properties",
+                "{\"name\":\"Contract Towers\",\"location\":\"Pune\",\"priceMin\":1000000,"
+                        + "\"priceMax\":2000000,\"currency\":\"INR\",\"status\":\"READY\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/properties", "POST", createProperty, 201);
+        String propertyId = extractField(createProperty.body(), "id");
+        HttpResponse<String> listProperties = call("GET", "/api/v1/properties?q=Contract", null, admin, null, null);
+        assertValid(validator, "/properties", "GET", listProperties, 200);
+        HttpResponse<String> getProperty = call("GET", "/api/v1/properties/" + propertyId, null, admin, null, null);
+        assertValid(validator, "/properties/{id}", "GET", getProperty, 200);
+        HttpResponse<String> missingProperty =
+                call("GET", "/api/v1/properties/" + UUID.randomUUID(), null, admin, null, null);
+        assertValid(validator, "/properties/{id}", "GET", missingProperty, 404);
+        HttpResponse<String> patchProperty = call(
+                "PATCH",
+                "/api/v1/properties/" + propertyId,
+                "{\"status\":\"SOLD_OUT\",\"notes\":\"Contract note\"}",
+                admin,
+                "\"0\"",
+                null);
+        assertValid(validator, "/properties/{id}", "PATCH", patchProperty, 200);
+        HttpResponse<String> linkProperties = call(
+                "PUT",
+                "/api/v1/leads/" + followLeadId + "/properties",
+                "{\"propertyIds\":[\"" + propertyId + "\"]}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/leads/{id}/properties", "PUT", linkProperties, 200);
+        HttpResponse<String> createdVisit = call(
+                "POST",
+                "/api/v1/site-visits",
+                "{\"leadId\":\"" + followLeadId + "\",\"agentId\":\"" + AGENT_ID
+                        + "\",\"propertyId\":\"" + propertyId
+                        + "\",\"scheduledAt\":\"2099-02-05T10:00:00Z\",\"location\":\"Contract site\"}",
+                admin,
+                null,
+                "contract-idempotency-key-visit-0002");
+        assertValid(validator, "/site-visits", "POST", createdVisit, 201);
+        HttpResponse<String> archiveProperty =
+                call("DELETE", "/api/v1/properties/" + propertyId, null, admin, "\"1\"", null);
+        assertValid(validator, "/properties/{id}", "DELETE", archiveProperty, 204);
+
+        HttpResponse<String> upload = callMultipart(
+                "/api/v1/attachments",
+                followLeadId,
+                "contract-brochure.pdf",
+                "contract-idempotency-key-attachment-1",
+                admin);
+        assertValid(validator, "/attachments", "POST", upload, 201);
+        String attachmentId = extractField(upload.body(), "id");
+        HttpResponse<String> downloadUrl =
+                call("GET", "/api/v1/attachments/" + attachmentId + "/download-url", null, admin, null, null);
+        assertValid(validator, "/attachments/{id}/download-url", "GET", downloadUrl, 200);
+        HttpResponse<String> deleteAttachment =
+                call("DELETE", "/api/v1/attachments/" + attachmentId, null, admin, null, null);
+        assertValid(validator, "/attachments/{id}", "DELETE", deleteAttachment, 204);
+        HttpResponse<String> deletedDownloadUrl =
+                call("GET", "/api/v1/attachments/" + attachmentId + "/download-url", null, admin, null, null);
+        assertValid(validator, "/attachments/{id}/download-url", "GET", deletedDownloadUrl, 409);
+
         // Audit route and forbidden error shape.
         HttpResponse<String> audit = call("GET", "/api/v1/audit-events", null, admin, null, null);
         assertValid(validator, "/audit-events", "GET", audit, 200);
@@ -658,6 +727,28 @@ class ContractTest {
         }
         extraHeaders.forEach(builder::header);
         builder.method(method, publisher);
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> callMultipart(
+            String path, String parentId, String fileName, String idempotencyKey, String bearer) throws Exception {
+        String boundary = "----crmContractBoundary";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"parentType\"\r\n\r\nLEAD\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.writeBytes(
+                ("--" + boundary + "\r\nContent-Disposition: form-data; name=\"parentId\"\r\n\r\n" + parentId + "\r\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + fileName
+                        + "\"\r\nContent-Type: application/pdf\r\n\r\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.writeBytes("%PDF-1.4 contract".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        out.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .header("Authorization", "Bearer " + bearer)
+                .header("Idempotency-Key", idempotencyKey)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(out.toByteArray()));
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
