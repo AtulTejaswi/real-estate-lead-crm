@@ -1,0 +1,493 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { listUsers } from '../../api/users';
+import {
+  addLeadNote,
+  archiveLead,
+  assignLead,
+  changeLeadStage,
+  deleteLead,
+  getLead,
+  listLeadActivities,
+  listLostReasons,
+  listSources,
+  listStages,
+  logLeadContact,
+  restoreLead,
+  updateLead,
+  type ActivityView,
+  type LeadPriority,
+  type LeadResponse,
+  type NamedItem,
+  type StageView,
+} from '../../api/leads';
+
+const PRIORITIES: LeadPriority[] = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'];
+
+export function LeadDetailPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const [lead, setLead] = useState<LeadResponse | null>(null);
+  const [activities, setActivities] = useState<ActivityView[]>([]);
+  const [sources, setSources] = useState<NamedItem[]>([]);
+  const [stages, setStages] = useState<StageView[]>([]);
+  const [lostReasons, setLostReasons] = useState<NamedItem[]>([]);
+  const [users, setUsers] = useState<{ id: string; name: string; status: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [location, setLocation] = useState('');
+  const [priority, setPriority] = useState<LeadPriority>('MEDIUM');
+  const [notes, setNotes] = useState('');
+  const [sourceId, setSourceId] = useState('');
+  const [doNotContact, setDoNotContact] = useState(false);
+
+  const [stageId, setStageId] = useState('');
+  const [stageReason, setStageReason] = useState('');
+  const [lostReasonId, setLostReasonId] = useState('');
+  const [assigneeId, setAssigneeId] = useState('');
+
+  const [channel, setChannel] = useState<'CALL' | 'WHATSAPP' | 'MEETING' | 'EMAIL'>('CALL');
+  const [outcome, setOutcome] = useState('');
+  const [contactNote, setContactNote] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const applyLead = (value: LeadResponse) => {
+    setLead(value);
+    setName(value.name);
+    setPhone(value.phoneRaw ?? value.phone);
+    setEmail(value.email ?? '');
+    setLocation(value.location ?? '');
+    setPriority(value.priority);
+    setNotes(value.notes ?? '');
+    setSourceId(value.source?.id ?? '');
+    setDoNotContact(value.doNotContact);
+    setStageId(value.stage.id);
+    setAssigneeId(value.assignedUser?.id ?? '');
+  };
+
+  const loadActivities = async (leadId: string) => {
+    try {
+      const page = await listLeadActivities(leadId);
+      setActivities(page.items);
+    } catch {
+      setActivities([]);
+    }
+  };
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    Promise.all([getLead(id), listStages(), listSources(), listLostReasons()])
+      .then(([loaded, stageList, sourceList, reasonList]) => {
+        if (!active) return;
+        applyLead(loaded);
+        setStages(stageList);
+        setSources(sourceList);
+        setLostReasons(reasonList);
+        setError(null);
+        void loadActivities(id);
+      })
+      .catch((e: unknown) => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load the lead.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    listUsers({ size: 100 })
+      .then((page) => {
+        if (active) setUsers(page.items);
+      })
+      .catch(() => {
+        if (active) setUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const run = async (action: () => Promise<void>, success: string) => {
+    setSubmitting(true);
+    setError(null);
+    setStatus(null);
+    try {
+      await action();
+      setStatus(success);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The action failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <section className="page">
+        <p role="status">Loading lead…</p>
+      </section>
+    );
+  }
+  if (!lead) {
+    return (
+      <section className="page">
+        <h1>Lead</h1>
+        <p className="error-message">{error ?? 'Lead not found.'}</p>
+        <Link to="/leads">Back to leads</Link>
+      </section>
+    );
+  }
+
+  const handleEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const updated = await updateLead(
+        lead.id,
+        {
+          name,
+          phone,
+          email: email || null,
+          location: location || null,
+          priority,
+          notes: notes || null,
+          sourceId: sourceId || undefined,
+          doNotContact,
+        },
+        lead.version,
+      );
+      applyLead(updated);
+    }, 'Lead saved.');
+  };
+
+  const handleStage = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const updated = await changeLeadStage(lead.id, stageId, lead.version, {
+        reason: stageReason || undefined,
+        lostReasonId: lostReasonId || undefined,
+      });
+      applyLead(updated);
+      setStageReason('');
+      setLostReasonId('');
+      await loadActivities(lead.id);
+    }, 'Stage changed.');
+  };
+
+  const handleAssign = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      const updated = await assignLead(lead.id, assigneeId || null, lead.version);
+      applyLead(updated);
+      await loadActivities(lead.id);
+    }, 'Lead assigned.');
+  };
+
+  const handleContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await logLeadContact(lead.id, {
+        channel,
+        outcome,
+        note: contactNote || undefined,
+      });
+      setOutcome('');
+      setContactNote('');
+      await loadActivities(lead.id);
+    }, 'Contact logged.');
+  };
+
+  const handleNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await addLeadNote(lead.id, noteText);
+      setNoteText('');
+      await loadActivities(lead.id);
+    }, 'Note added.');
+  };
+
+  return (
+    <section className="page lead-detail-page">
+      <p>
+        <Link to="/leads">Back to leads</Link>
+      </p>
+      <h1>
+        {lead.name} <small>{lead.leadNumber}</small>
+      </h1>
+      <p>
+        {lead.phone} {lead.email ? `· ${lead.email}` : ''} · Stage: {lead.stage.name} · Assigned:{' '}
+        {lead.assignedUser?.name ?? 'Unassigned'}
+        {lead.archivedAt ? ' · Archived' : ''}
+      </p>
+      {lead.doNotContact ? (
+        <p className="warning-message" role="alert">
+          Do not contact. Call and message actions are disabled for this lead.
+        </p>
+      ) : null}
+      {error ? <p className="error-message">{error}</p> : null}
+      {status ? <p role="status">{status}</p> : null}
+
+      <div className="action-row">
+        {lead.archivedAt ? (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() =>
+              void run(
+                async () => applyLead(await restoreLead(lead.id, lead.version)),
+                'Lead restored.',
+              )
+            }
+          >
+            Restore
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() =>
+              void run(
+                async () => applyLead(await archiveLead(lead.id, lead.version)),
+                'Lead archived.',
+              )
+            }
+          >
+            Archive
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() =>
+            void run(async () => {
+              await deleteLead(lead.id, lead.version);
+              void navigate('/leads');
+            }, 'Lead deleted.')
+          }
+        >
+          Delete permanently
+        </button>
+      </div>
+
+      <h2>Contact actions</h2>
+      {lead.doNotContact ? (
+        <p>Call and WhatsApp are disabled because this lead is marked do not contact.</p>
+      ) : (
+        <p className="action-row">
+          <a href={`tel:${lead.phone}`} className="button-link">
+            Call {lead.phone}
+          </a>
+          <a
+            href={`https://wa.me/${lead.phone.replace('+', '')}`}
+            target="_blank"
+            rel="noreferrer"
+            className="button-link"
+          >
+            WhatsApp
+          </a>
+        </p>
+      )}
+      <form className="form-stack" aria-label="Log contact" onSubmit={handleContact}>
+        <label>
+          Channel
+          <select
+            name="channel"
+            value={channel}
+            onChange={(e) =>
+              setChannel(e.target.value as 'CALL' | 'WHATSAPP' | 'MEETING' | 'EMAIL')
+            }
+          >
+            <option value="CALL">Call</option>
+            <option value="WHATSAPP">WhatsApp</option>
+            <option value="MEETING">Meeting</option>
+            <option value="EMAIL">Email</option>
+          </select>
+        </label>
+        <label>
+          Outcome
+          <input
+            name="outcome"
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Note
+          <input
+            name="contactNote"
+            value={contactNote}
+            onChange={(e) => setContactNote(e.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={submitting}>
+          Log contact
+        </button>
+      </form>
+
+      <h2>Lead details</h2>
+      <form className="form-stack" aria-label="Edit lead" onSubmit={handleEdit}>
+        <label>
+          Name
+          <input name="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        </label>
+        <label>
+          Phone
+          <input name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+        </label>
+        <label>
+          Email
+          <input
+            name="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          Location
+          <input name="location" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </label>
+        <label>
+          Source
+          <select name="sourceId" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+            {sources.map((source) => (
+              <option key={source.id} value={source.id}>
+                {source.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Priority
+          <select
+            name="priority"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as LeadPriority)}
+          >
+            {PRIORITIES.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Notes
+          <textarea name="notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name="doNotContact"
+            checked={doNotContact}
+            onChange={(e) => setDoNotContact(e.target.checked)}
+          />
+          Do not contact
+        </label>
+        <button type="submit" disabled={submitting}>
+          Save changes
+        </button>
+      </form>
+
+      <h2>Stage</h2>
+      <form className="form-stack" aria-label="Change stage" onSubmit={handleStage}>
+        <label>
+          Stage
+          <select name="stageId" value={stageId} onChange={(e) => setStageId(e.target.value)}>
+            {stages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stage.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Reason
+          <input
+            name="reason"
+            value={stageReason}
+            onChange={(e) => setStageReason(e.target.value)}
+            placeholder="Required when reopening a closed lead"
+          />
+        </label>
+        <label>
+          Lost reason
+          <select
+            name="lostReasonId"
+            value={lostReasonId}
+            onChange={(e) => setLostReasonId(e.target.value)}
+          >
+            <option value="">None</option>
+            {lostReasons.map((reason) => (
+              <option key={reason.id} value={reason.id}>
+                {reason.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" disabled={submitting}>
+          Change stage
+        </button>
+      </form>
+
+      <h2>Assignment</h2>
+      <form className="form-stack" aria-label="Assign lead" onSubmit={handleAssign}>
+        <label>
+          Assignee
+          <select
+            name="assigneeId"
+            value={assigneeId}
+            onChange={(e) => setAssigneeId(e.target.value)}
+          >
+            <option value="">Unassigned</option>
+            {users
+              .filter((user) => user.status === 'ACTIVE')
+              .map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <button type="submit" disabled={submitting}>
+          Assign
+        </button>
+      </form>
+
+      <h2>Add note</h2>
+      <form className="form-stack" aria-label="Add note" onSubmit={handleNote}>
+        <label>
+          Note
+          <textarea
+            name="noteText"
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            required
+          />
+        </label>
+        <button type="submit" disabled={submitting}>
+          Add note
+        </button>
+      </form>
+
+      <h2>Timeline</h2>
+      {activities.length === 0 ? (
+        <p>No activity yet.</p>
+      ) : (
+        <ul aria-label="Lead timeline">
+          {activities.map((activity) => (
+            <li key={activity.id}>
+              <strong>{activity.type}</strong> {activity.summary} —{' '}
+              {new Date(activity.occurredAt).toLocaleString()}
+              {activity.actor ? ` by ${activity.actor.name}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

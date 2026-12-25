@@ -4,6 +4,8 @@ import 'package:crm_mobile/features/auth/mfa_screen.dart';
 import 'package:crm_mobile/features/auth/sign_in_screen.dart';
 import 'package:crm_mobile/features/followups/followups_screen.dart';
 import 'package:crm_mobile/features/home/home_screen.dart';
+import 'package:crm_mobile/features/leads/lead_detail_screen.dart';
+import 'package:crm_mobile/features/leads/lead_form_screen.dart';
 import 'package:crm_mobile/features/leads/leads_screen.dart';
 import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
@@ -38,6 +40,20 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
       GoRoute(
         path: '/change-password',
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/leads/new',
+        builder: (context, state) => const LeadFormScreen(),
+      ),
+      GoRoute(
+        path: '/leads/:id',
+        builder: (context, state) =>
+            LeadDetailScreen(leadId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/leads/:id/edit',
+        builder: (context, state) =>
+            LeadFormScreen(leadId: state.pathParameters['id']),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

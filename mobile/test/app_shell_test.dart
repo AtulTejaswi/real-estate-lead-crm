@@ -49,7 +49,11 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: CrmApp()));
     await tester.pumpAndSettle();
 
-    for (final label in ['Leads', 'Follow-ups', 'Properties']) {
+    await tester.tap(find.text('Leads'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add lead'), findsOneWidget);
+
+    for (final label in ['Follow-ups', 'Properties']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.textContaining('Phase 1 shell only'), findsOneWidget);

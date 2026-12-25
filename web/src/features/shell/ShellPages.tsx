@@ -10,16 +10,6 @@ export function HomePage() {
   );
 }
 
-export function LeadsPage() {
-  return (
-    <ShellPlaceholder
-      title="Leads"
-      phase="Phase 3"
-      description="Search, filters, saved views and the lead list will appear here."
-    />
-  );
-}
-
 export function FollowUpsPage() {
   return (
     <ShellPlaceholder
@@ -61,7 +51,9 @@ export function ReportsPage() {
   return (
     <section className="page">
       <h1>Reports</h1>
-      <p className="description">Charts with table alternatives and drill-down lists will appear here.</p>
+      <p className="description">
+        Charts with table alternatives and drill-down lists will appear here.
+      </p>
       <table>
         <thead>
           <tr>
@@ -72,7 +64,7 @@ export function ReportsPage() {
           </tr>
         </thead>
         <tbody>
-          {dummyData.map(item => (
+          {dummyData.map((item) => (
             <tr key={item.id}>
               <td>{item.id}</td>
               <td>{item.name}</td>

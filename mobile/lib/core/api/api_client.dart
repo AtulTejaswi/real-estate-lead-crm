@@ -1,4 +1,5 @@
 import 'package:crm_api/crm_api.dart';
+import 'package:crm_mobile/features/auth/auth_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -100,6 +101,19 @@ Dio createDio({
 
 final dioProvider = Provider<Dio>((ref) {
   final dio = createDio();
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        if (options.headers['Authorization'] == null) {
+          final token = await readStoredToken(accessTokenKey);
+          if (token != null && token.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+        }
+        handler.next(options);
+      },
+    ),
+  );
   ref.onDispose(dio.close);
   return dio;
 });

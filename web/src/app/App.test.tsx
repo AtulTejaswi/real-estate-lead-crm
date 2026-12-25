@@ -31,8 +31,17 @@ function json(body: unknown, status = 200) {
 function authenticate() {
   setAccessToken('test-token');
   vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-    if (urlOf(input) === '/api/v1/me') {
+    const url = urlOf(input);
+    if (url === '/api/v1/me') {
       return Promise.resolve(json({ id: 'user-1' }));
+    }
+    if (url.startsWith('/api/v1/leads')) {
+      return Promise.resolve(
+        json({ items: [], page: { page: 0, size: 20, totalElements: 0, totalPages: 0 } }),
+      );
+    }
+    if (url.startsWith('/api/v1/stages') || url.startsWith('/api/v1/sources')) {
+      return Promise.resolve(json([]));
     }
     return Promise.resolve(json({}));
   });
@@ -71,7 +80,7 @@ describe('App shell', () => {
     await user.click(screen.getByRole('link', { name: 'Leads' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Leads' })).toBeInTheDocument();
-    expect(screen.getByText(/Phase 1 shell only/)).toBeInTheDocument();
+    expect(await screen.findByText(/No leads found/)).toBeInTheDocument();
   });
 
   it('shows the sign-in form with enabled fields and a forgot-password link', async () => {

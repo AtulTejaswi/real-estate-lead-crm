@@ -1,10 +1,8 @@
 package com.example.crm.identity;
 
 import java.util.UUID;
-import org.springframework.stereotype.Component;
 
-/** Phase 2 adapter: there is no lead or task table yet, so no open work exists to reassign. */
-@Component
+/** Phase 2 fallback adapter. The JDBC adapter is primary once the lead tables exist. */
 public class NoOpWorkReassignmentPort implements WorkReassignmentPort {
 
     @Override

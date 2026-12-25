@@ -9,10 +9,11 @@ import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { SignInPage } from '../features/auth/SignInPage';
 import { TeamsPage } from '../features/users/TeamsPage';
 import { UsersPage } from '../features/users/UsersPage';
+import { LeadDetailPage } from '../features/leads/LeadDetailPage';
+import { LeadsPage } from '../features/leads/LeadsPage';
 import {
   FollowUpsPage,
   HomePage,
-  LeadsPage,
   PropertiesPage,
   ReportsPage,
   SettingsPage,
@@ -38,6 +39,7 @@ export const routes: RouteObject[] = [
       { path: 'audit', element: <AuditLogPage /> },
       { path: 'home', element: <HomePage /> },
       { path: 'leads', element: <LeadsPage /> },
+      { path: 'leads/:id', element: <LeadDetailPage /> },
       { path: 'follow-ups', element: <FollowUpsPage /> },
       { path: 'visits', element: <VisitsPage /> },
       { path: 'properties', element: <PropertiesPage /> },

@@ -39,12 +39,12 @@ class FlywayMigrationTest {
 
         flyway.migrate();
 
-        assertThat(flyway.info().applied()).hasSize(7);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
+        assertThat(flyway.info().applied()).hasSize(8);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
         assertThat(flyway.info().pending()).isEmpty();
 
         flyway.migrate();
-        assertThat(flyway.info().applied()).hasSize(7);
+        assertThat(flyway.info().applied()).hasSize(8);
 
         try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD)) {
             assertThat(queryString(connection, "SELECT value FROM app_metadata WHERE key = 'schema_phase'"))
@@ -82,8 +82,10 @@ class FlywayMigrationTest {
                             "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND rowsecurity "
                                     + "AND tablename IN ('team', 'user_account', 'user_role', 'refresh_session', "
                                     + "'one_time_token', 'mfa_credential', 'mfa_recovery_code', 'audit_event', "
-                                    + "'lead_source', 'pipeline_stage', 'lead')"))
-                    .isEqualTo(11);
+                                    + "'lead_source', 'pipeline_stage', 'lead', 'lost_reason', 'tag', "
+                                    + "'property_type', 'lead_activity', 'lead_stage_history', "
+                                    + "'lead_assignment_history', 'idempotency_record')"))
+                    .isEqualTo(18);
             assertThat(
                             queryString(
                                     connection,

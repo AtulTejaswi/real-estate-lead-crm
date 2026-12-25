@@ -54,6 +54,9 @@ class ContractTest {
     private static final UUID ACTIVATE_TARGET = UUID.fromString("22222222-2222-7222-8222-222222222405");
     private static final UUID DEACTIVATE_TARGET = UUID.fromString("22222222-2222-7222-8222-222222222406");
     private static final UUID RESET_TARGET = UUID.fromString("22222222-2222-7222-8222-222222222407");
+    private static final UUID LEAD_SOURCE_ID = UUID.fromString("33333333-3333-7333-8333-333333333361");
+    private static final UUID STAGE_NEW_ID = UUID.fromString("44444444-4444-7444-8444-444444444461");
+    private static final UUID STAGE_WON_ID = UUID.fromString("44444444-4444-7444-8444-444444444462");
 
     @Container
     static PostgreSQLContainer<?> postgres =
@@ -128,6 +131,15 @@ class ContractTest {
                         ORG_ID,
                         hash,
                         TEAM_A));
+        ownerExecute("""
+                INSERT INTO lead_source (id, organization_id, name, active) VALUES
+                    ('%s', '%s', 'Website', true)
+                """.formatted(LEAD_SOURCE_ID, ORG_ID));
+        ownerExecute("""
+                INSERT INTO pipeline_stage (id, organization_id, name, category, position, active) VALUES
+                    ('%s', '%s', 'New', 'OPEN', 0, true),
+                    ('%s', '%s', 'Converted', 'WON', 1, true)
+                """.formatted(STAGE_NEW_ID, ORG_ID, STAGE_WON_ID, ORG_ID));
         ownerExecute("""
                 INSERT INTO user_role (organization_id, user_id, role_id)
                 SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'ADMIN'
@@ -339,6 +351,146 @@ class ContractTest {
 
         HttpResponse<String> deleteTeam = call("DELETE", "/api/v1/teams/" + EMPTY_TEAM, null, admin, null, null);
         assertValid(validator, "/teams/{id}", "DELETE", deleteTeam, 204);
+
+        // Configuration lists and lead routes.
+        HttpResponse<String> sources = call("GET", "/api/v1/sources", null, admin, null, null);
+        assertValid(validator, "/sources", "GET", sources, 200);
+        HttpResponse<String> createSource =
+                call("POST", "/api/v1/sources", "{\"name\":\"Contract Source\"}", admin, null, null);
+        assertValid(validator, "/sources", "POST", createSource, 201);
+        String contractSourceId = extractField(createSource.body(), "id");
+        HttpResponse<String> renameSource = call(
+                "PATCH",
+                "/api/v1/sources/" + contractSourceId,
+                "{\"name\":\"Contract Source Renamed\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/sources/{id}", "PATCH", renameSource, 200);
+        HttpResponse<String> deleteSource =
+                call("DELETE", "/api/v1/sources/" + contractSourceId, null, admin, null, null);
+        assertValid(validator, "/sources/{id}", "DELETE", deleteSource, 204);
+
+        HttpResponse<String> stages = call("GET", "/api/v1/stages", null, admin, null, null);
+        assertValid(validator, "/stages", "GET", stages, 200);
+        HttpResponse<String> createStage = call(
+                "POST", "/api/v1/stages", "{\"name\":\"Contract Stage\",\"category\":\"OPEN\"}", admin, null, null);
+        assertValid(validator, "/stages", "POST", createStage, 201);
+        String contractStageId = extractField(createStage.body(), "id");
+        HttpResponse<String> renameStage = call(
+                "PATCH",
+                "/api/v1/stages/" + contractStageId,
+                "{\"name\":\"Contract Stage Renamed\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/stages/{id}", "PATCH", renameStage, 200);
+        HttpResponse<String> deleteStage = call("DELETE", "/api/v1/stages/" + contractStageId, null, admin, null, null);
+        assertValid(validator, "/stages/{id}", "DELETE", deleteStage, 204);
+        HttpResponse<String> reorderStages = call(
+                "PUT",
+                "/api/v1/stages/order",
+                "{\"stageIds\":[\"" + STAGE_NEW_ID + "\",\"" + STAGE_WON_ID + "\"]}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/stages/order", "PUT", reorderStages, 200);
+
+        HttpResponse<String> lostReasons = call("GET", "/api/v1/lost-reasons", null, admin, null, null);
+        assertValid(validator, "/lost-reasons", "GET", lostReasons, 200);
+        HttpResponse<String> createLostReason =
+                call("POST", "/api/v1/lost-reasons", "{\"name\":\"Contract Reason\"}", admin, null, null);
+        assertValid(validator, "/lost-reasons", "POST", createLostReason, 201);
+        String contractReasonId = extractField(createLostReason.body(), "id");
+        HttpResponse<String> renameLostReason = call(
+                "PATCH",
+                "/api/v1/lost-reasons/" + contractReasonId,
+                "{\"name\":\"Contract Reason Renamed\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/lost-reasons/{id}", "PATCH", renameLostReason, 200);
+        HttpResponse<String> deleteLostReason =
+                call("DELETE", "/api/v1/lost-reasons/" + contractReasonId, null, admin, null, null);
+        assertValid(validator, "/lost-reasons/{id}", "DELETE", deleteLostReason, 204);
+
+        HttpResponse<String> tags = call("GET", "/api/v1/tags", null, admin, null, null);
+        assertValid(validator, "/tags", "GET", tags, 200);
+        HttpResponse<String> createTag = call("POST", "/api/v1/tags", "{\"name\":\"Contract Tag\"}", admin, null, null);
+        assertValid(validator, "/tags", "POST", createTag, 201);
+        String contractTagId = extractField(createTag.body(), "id");
+        HttpResponse<String> deleteTag = call("DELETE", "/api/v1/tags/" + contractTagId, null, admin, null, null);
+        assertValid(validator, "/tags/{id}", "DELETE", deleteTag, 204);
+
+        HttpResponse<String> propertyTypes = call("GET", "/api/v1/property-types", null, admin, null, null);
+        assertValid(validator, "/property-types", "GET", propertyTypes, 200);
+        HttpResponse<String> createPropertyType =
+                call("POST", "/api/v1/property-types", "{\"name\":\"Contract Type\"}", admin, null, null);
+        assertValid(validator, "/property-types", "POST", createPropertyType, 201);
+        String contractTypeId = extractField(createPropertyType.body(), "id");
+        HttpResponse<String> deletePropertyType =
+                call("DELETE", "/api/v1/property-types/" + contractTypeId, null, admin, null, null);
+        assertValid(validator, "/property-types/{id}", "DELETE", deletePropertyType, 204);
+
+        HttpResponse<String> createLead = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Contract Lead\",\"phone\":\"9876500000\",\"sourceId\":\"" + LEAD_SOURCE_ID + "\"}",
+                admin,
+                null,
+                "contract-idempotency-key-lead-0001");
+        assertValid(validator, "/leads", "POST", createLead, 201);
+        String leadId = extractField(createLead.body(), "id");
+        HttpResponse<String> leadList = call("GET", "/api/v1/leads", null, admin, null, null);
+        assertValid(validator, "/leads", "GET", leadList, 200);
+        HttpResponse<String> getLead = call("GET", "/api/v1/leads/" + leadId, null, admin, null, null);
+        assertValid(validator, "/leads/{id}", "GET", getLead, 200);
+        HttpResponse<String> missingLead = call("GET", "/api/v1/leads/" + UUID.randomUUID(), null, admin, null, null);
+        assertValid(validator, "/leads/{id}", "GET", missingLead, 404);
+        HttpResponse<String> duplicateCheck =
+                call("POST", "/api/v1/leads/duplicate-check", "{\"phone\":\"9876500000\"}", admin, null, null);
+        assertValid(validator, "/leads/duplicate-check", "POST", duplicateCheck, 200);
+        HttpResponse<String> patchLead =
+                call("PATCH", "/api/v1/leads/" + leadId, "{\"name\":\"Contract Lead Patched\"}", admin, "\"0\"", null);
+        assertValid(validator, "/leads/{id}", "PATCH", patchLead, 200);
+        HttpResponse<String> assignLead = call(
+                "POST",
+                "/api/v1/leads/" + leadId + "/assign",
+                "{\"assigneeId\":\"" + AGENT_ID + "\"}",
+                admin,
+                "\"1\"",
+                null);
+        assertValid(validator, "/leads/{id}/assign", "POST", assignLead, 200);
+        HttpResponse<String> changeStage = call(
+                "POST",
+                "/api/v1/leads/" + leadId + "/stage",
+                "{\"stageId\":\"" + STAGE_WON_ID + "\"}",
+                admin,
+                "\"2\"",
+                null);
+        assertValid(validator, "/leads/{id}/stage", "POST", changeStage, 200);
+        HttpResponse<String> addNote =
+                call("POST", "/api/v1/leads/" + leadId + "/notes", "{\"text\":\"Contract note\"}", admin, null, null);
+        assertValid(validator, "/leads/{id}/notes", "POST", addNote, 201);
+        HttpResponse<String> logContact = call(
+                "POST",
+                "/api/v1/leads/" + leadId + "/contacts",
+                "{\"channel\":\"CALL\",\"outcome\":\"Connected\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/leads/{id}/contacts", "POST", logContact, 201);
+        HttpResponse<String> activities =
+                call("GET", "/api/v1/leads/" + leadId + "/activities?limit=2", null, admin, null, null);
+        assertValid(validator, "/leads/{id}/activities", "GET", activities, 200);
+        HttpResponse<String> archiveLead =
+                call("POST", "/api/v1/leads/" + leadId + "/archive", null, admin, "\"3\"", null);
+        assertValid(validator, "/leads/{id}/archive", "POST", archiveLead, 200);
+        HttpResponse<String> restoreLead =
+                call("POST", "/api/v1/leads/" + leadId + "/restore", null, admin, "\"4\"", null);
+        assertValid(validator, "/leads/{id}/restore", "POST", restoreLead, 200);
+        HttpResponse<String> deleteLead = call("DELETE", "/api/v1/leads/" + leadId, null, admin, "\"5\"", null);
+        assertValid(validator, "/leads/{id}", "DELETE", deleteLead, 204);
 
         // Audit route and forbidden error shape.
         HttpResponse<String> audit = call("GET", "/api/v1/audit-events", null, admin, null, null);

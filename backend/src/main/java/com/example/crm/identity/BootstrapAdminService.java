@@ -96,6 +96,7 @@ public class BootstrapAdminService {
                 organizationId,
                 adminUserId,
                 adminRoles.getFirst());
+        seedDefaults(organizationId, adminUserId);
 
         // Audit details must not contain contact details or secrets (plan 8.1).
         auditWriter.write(new AuditEvent(
@@ -111,6 +112,70 @@ public class BootstrapAdminService {
                 Map.of("adminUserId", adminUserId.toString())));
 
         return new BootstrapResult(organizationId, adminUserId, organizationSlug, traceId);
+    }
+
+    /** PIPE-01: default stages and standard configuration lists for a new business. */
+    private void seedDefaults(UUID organizationId, UUID adminUserId) {
+        String[][] stages = {
+            {"New", "OPEN"},
+            {"Contacted", "OPEN"},
+            {"Interested", "OPEN"},
+            {"Follow-up Required", "OPEN"},
+            {"Site Visit Scheduled", "OPEN"},
+            {"Site Visit Completed", "OPEN"},
+            {"Negotiation", "OPEN"},
+            {"Converted", "WON"},
+            {"Lost", "LOST"}
+        };
+        for (int i = 0; i < stages.length; i++) {
+            jdbc.update(
+                    "INSERT INTO pipeline_stage (id, organization_id, name, category, position, active, "
+                            + "requires_lost_reason, created_by, updated_by) VALUES (?,?,?,?,?,true,?,?,?)",
+                    Uuids.v7(),
+                    organizationId,
+                    stages[i][0],
+                    stages[i][1],
+                    i,
+                    "LOST".equals(stages[i][1]),
+                    adminUserId,
+                    adminUserId);
+        }
+        String[] sources = {"Website", "Referral", "Walk-in", "Phone", "Social Media"};
+        for (int i = 0; i < sources.length; i++) {
+            jdbc.update(
+                    "INSERT INTO lead_source (id, organization_id, name, sort_order, active, created_by, updated_by) "
+                            + "VALUES (?,?,?,?,true,?,?)",
+                    Uuids.v7(),
+                    organizationId,
+                    sources[i],
+                    i,
+                    adminUserId,
+                    adminUserId);
+        }
+        String[] lostReasons = {"Budget mismatch", "Not ready yet", "Bought elsewhere", "No response", "Other"};
+        for (int i = 0; i < lostReasons.length; i++) {
+            jdbc.update(
+                    "INSERT INTO lost_reason (id, organization_id, name, sort_order, active, created_by, updated_by) "
+                            + "VALUES (?,?,?,?,true,?,?)",
+                    Uuids.v7(),
+                    organizationId,
+                    lostReasons[i],
+                    i,
+                    adminUserId,
+                    adminUserId);
+        }
+        String[] propertyTypes = {"Apartment", "Villa", "Independent House", "Plot", "Commercial"};
+        for (int i = 0; i < propertyTypes.length; i++) {
+            jdbc.update(
+                    "INSERT INTO property_type (id, organization_id, name, sort_order, active, created_by, updated_by) "
+                            + "VALUES (?,?,?,?,true,?,?)",
+                    Uuids.v7(),
+                    organizationId,
+                    propertyTypes[i],
+                    i,
+                    adminUserId,
+                    adminUserId);
+        }
     }
 
     private void requirePassword(String password) {

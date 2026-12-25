@@ -45,7 +45,12 @@ public class SecurityConfig {
                                 "/api/v1/me/**",
                                 "/api/v1/users/**",
                                 "/api/v1/teams/**",
-                                "/api/v1/leads/**"))
+                                "/api/v1/leads/**",
+                                "/api/v1/stages/**",
+                                "/api/v1/sources/**",
+                                "/api/v1/lost-reasons/**",
+                                "/api/v1/tags/**",
+                                "/api/v1/property-types/**"))
                 .authorizeHttpRequests(authz -> authz.requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
@@ -61,7 +66,15 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/me", "/api/v1/me/**")
                         .authenticated()
                         .requestMatchers(
-                                "/api/v1/users/**", "/api/v1/teams/**", "/api/v1/leads/**", "/api/v1/audit-events")
+                                "/api/v1/users/**",
+                                "/api/v1/teams/**",
+                                "/api/v1/leads/**",
+                                "/api/v1/stages/**",
+                                "/api/v1/sources/**",
+                                "/api/v1/lost-reasons/**",
+                                "/api/v1/tags/**",
+                                "/api/v1/property-types/**",
+                                "/api/v1/audit-events")
                         .authenticated()
                         .anyRequest()
                         .permitAll())

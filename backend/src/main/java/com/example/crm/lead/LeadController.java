@@ -55,8 +55,26 @@ public class LeadController {
         Jwt jwt = decode(authHeader);
         UUID orgId = jwtService.getOrgId(jwt);
         UUID userId = jwtService.getUserId(jwt);
-        return leadService.listLeads(orgId, userId, page, size, sort, q, stageId, stageCategory, sourceId, location,
-                assignedUserId, unassigned, priority, tagId, createdFrom, createdTo, hasNextFollowUp, untouchedDays, archived);
+        return leadService.listLeads(
+                orgId,
+                userId,
+                page,
+                size,
+                sort,
+                q,
+                stageId,
+                stageCategory,
+                sourceId,
+                location,
+                assignedUserId,
+                unassigned,
+                priority,
+                tagId,
+                createdFrom,
+                createdTo,
+                hasNextFollowUp,
+                untouchedDays,
+                archived);
     }
 
     @PostMapping
@@ -64,15 +82,18 @@ public class LeadController {
             @RequestHeader("Authorization") String authHeader,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody(required = false) Map<String, Object> body) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()
-                || idempotencyKey.length() < 16 || idempotencyKey.length() > 80) {
+        if (idempotencyKey == null
+                || idempotencyKey.isBlank()
+                || idempotencyKey.length() < 16
+                || idempotencyKey.length() > 80) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Idempotency-Key is required.");
         }
         if (body == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "The request body is missing.");
         }
         Jwt jwt = decode(authHeader);
-        LeadService.LeadResponse view = leadService.createLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), body, idempotencyKey);
+        LeadService.LeadResponse view =
+                leadService.createLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), body, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .header(HttpHeaders.ETAG, etag(view.version()))
                 .body(view);
@@ -98,8 +119,7 @@ public class LeadController {
 
     @GetMapping("/{id}")
     public ResponseEntity<LeadService.LeadResponse> get(
-            @RequestHeader("Authorization") String authHeader,
-            @PathVariable("id") UUID id) {
+            @RequestHeader("Authorization") String authHeader, @PathVariable("id") UUID id) {
         Jwt jwt = decode(authHeader);
         LeadService.LeadResponse view = leadService.getLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id);
         return ResponseEntity.ok()
@@ -114,7 +134,8 @@ public class LeadController {
             @PathVariable("id") UUID id,
             @RequestBody(required = false) Map<String, Object> body) {
         Jwt jwt = decode(authHeader);
-        LeadService.LeadResponse view = leadService.updateLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch, body);
+        LeadService.LeadResponse view =
+                leadService.updateLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch, body);
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, etag(view.version()))
                 .body(view);
@@ -126,7 +147,8 @@ public class LeadController {
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @PathVariable("id") UUID id) {
         Jwt jwt = decode(authHeader);
-        LeadService.LeadResponse view = leadService.archiveLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id);
+        LeadService.LeadResponse view =
+                leadService.archiveLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch);
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, etag(view.version()))
                 .body(view);
@@ -138,7 +160,8 @@ public class LeadController {
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @PathVariable("id") UUID id) {
         Jwt jwt = decode(authHeader);
-        LeadService.LeadResponse view = leadService.restoreLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id);
+        LeadService.LeadResponse view =
+                leadService.restoreLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch);
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, etag(view.version()))
                 .body(view);
@@ -150,7 +173,7 @@ public class LeadController {
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @PathVariable("id") UUID id) {
         Jwt jwt = decode(authHeader);
-        leadService.deleteLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id);
+        leadService.deleteLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch);
         return ResponseEntity.noContent().build();
     }
 
@@ -161,18 +184,76 @@ public class LeadController {
             @PathVariable("id") UUID id,
             @RequestBody(required = false) Map<String, Object> body) {
         Jwt jwt = decode(authHeader);
-        UUID targetUserId = null;
-        if (body != null && body.get("assignedUserId") instanceof String s) {
-            try {
-                targetUserId = UUID.fromString(s);
-            } catch (IllegalArgumentException ignored) {
-                // malformed UUID, leave targetUserId null
+        UUID assigneeId = null;
+        if (body != null) {
+            Object raw = body.get("assigneeId");
+            if (raw instanceof String s) {
+                try {
+                    assigneeId = UUID.fromString(s);
+                } catch (IllegalArgumentException e) {
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assigneeId must be a UUID.");
+                }
+            } else if (raw != null) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assigneeId must be a UUID or null.");
             }
         }
-        LeadService.LeadResponse view = leadService.assignLead(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, targetUserId);
+        String reason = null;
+        if (body != null && body.get("reason") instanceof String r) {
+            reason = r.strip();
+        }
+        LeadService.LeadResponse view = leadService.assignLead(
+                jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch, assigneeId, reason);
         return ResponseEntity.ok()
                 .header(HttpHeaders.ETAG, etag(view.version()))
                 .body(view);
+    }
+
+    @PostMapping("/{id}/stage")
+    public ResponseEntity<LeadService.LeadResponse> changeStage(
+            @RequestHeader("Authorization") String authHeader,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
+            @PathVariable("id") UUID id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Jwt jwt = decode(authHeader);
+        LeadService.LeadResponse view =
+                leadService.changeStage(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, ifMatch, body);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.ETAG, etag(view.version()))
+                .body(view);
+    }
+
+    @PostMapping("/{id}/notes")
+    public ResponseEntity<LeadService.ActivityResponse> addNote(
+            @RequestHeader("Authorization") String authHeader,
+            @PathVariable("id") UUID id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Jwt jwt = decode(authHeader);
+        LeadService.ActivityResponse view =
+                leadService.addNote(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, body);
+        return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @PostMapping("/{id}/contacts")
+    public ResponseEntity<LeadService.ActivityResponse> logContact(
+            @RequestHeader("Authorization") String authHeader,
+            @PathVariable("id") UUID id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        Jwt jwt = decode(authHeader);
+        LeadService.ActivityResponse view =
+                leadService.logContact(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, body);
+        return ResponseEntity.status(HttpStatus.CREATED).body(view);
+    }
+
+    @GetMapping("/{id}/activities")
+    public LeadService.ActivityPage listActivities(
+            @RequestHeader("Authorization") String authHeader,
+            @PathVariable("id") UUID id,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        Jwt jwt = decode(authHeader);
+        return leadService.listActivities(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id, cursor, limit);
     }
 
     private Jwt decode(String authHeader) {

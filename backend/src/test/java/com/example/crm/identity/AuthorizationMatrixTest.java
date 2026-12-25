@@ -69,6 +69,12 @@ class AuthorizationMatrixTest {
     private static final UUID EMPTY_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777773");
     private static final UUID OTHER_TEAM = UUID.fromString("77777777-7777-7777-8777-777777777774");
     private static final UUID LEAD_SOURCE_ID = UUID.fromString("33333333-3333-7333-8333-333333333331");
+    private static final UUID SOURCE_EMPTY_ID = UUID.fromString("33333333-3333-7333-8333-333333333332");
+    private static final UUID STAGE_OPEN_ID = UUID.fromString("44444444-4444-7444-8444-444444444401");
+    private static final UUID STAGE_EMPTY_ID = UUID.fromString("44444444-4444-7444-8444-444444444402");
+    private static final UUID LOST_REASON_ID = UUID.fromString("55555555-5555-7555-8555-555555555501");
+    private static final UUID TAG_ID = UUID.fromString("66666666-6666-7666-8666-666666666601");
+    private static final UUID PROPERTY_TYPE_ID = UUID.fromString("88888888-8888-7888-8888-888888888801");
 
     private static final UUID ADMIN_ID = UUID.fromString("22222222-2222-7222-8222-222222222201");
     private static final UUID MANAGER_A_ID = UUID.fromString("22222222-2222-7222-8222-222222222202");
@@ -259,10 +265,30 @@ class AuthorizationMatrixTest {
                 SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'AGENT'
                 UNION ALL SELECT '%s'::uuid, '%s'::uuid, id FROM role WHERE code = 'MANAGER'
                 """.formatted(ORG_ID, UNASSIGNED_AGENT_ID, ORG_ID, MANAGER_NO_TEAM_ID));
-        ownerExecute("""
+        ownerExecute(
+                """
                 INSERT INTO lead_source (id, organization_id, name, active, created_by, updated_by) VALUES
-                    ('%s', '%s', 'Website', true, '%s', '%s')
-                """.formatted(LEAD_SOURCE_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
+                    ('%s', '%s', 'Website', true, '%s', '%s'),
+                    ('%s', '%s', 'Empty Source', true, '%s', '%s')
+                """.formatted(LEAD_SOURCE_ID, ORG_ID, ADMIN_ID, ADMIN_ID, SOURCE_EMPTY_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
+        ownerExecute(
+                """
+                INSERT INTO pipeline_stage (id, organization_id, name, category, position, active, created_by, updated_by) VALUES
+                    ('%s', '%s', 'New', 'OPEN', 0, true, '%s', '%s'),
+                    ('%s', '%s', 'Empty Stage', 'OPEN', 1, true, '%s', '%s')
+                """.formatted(STAGE_OPEN_ID, ORG_ID, ADMIN_ID, ADMIN_ID, STAGE_EMPTY_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
+        ownerExecute("""
+                INSERT INTO lost_reason (id, organization_id, name, active, created_by, updated_by) VALUES
+                    ('%s', '%s', 'Budget mismatch', true, '%s', '%s')
+                """.formatted(LOST_REASON_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
+        ownerExecute("""
+                INSERT INTO tag (id, organization_id, name, active, created_by, updated_by) VALUES
+                    ('%s', '%s', 'Hot', true, '%s', '%s')
+                """.formatted(TAG_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
+        ownerExecute("""
+                INSERT INTO property_type (id, organization_id, name, active, created_by, updated_by) VALUES
+                    ('%s', '%s', 'Apartment', true, '%s', '%s')
+                """.formatted(PROPERTY_TYPE_ID, ORG_ID, ADMIN_ID, ADMIN_ID));
     }
 
     private static RoleCase same(
@@ -354,8 +380,25 @@ class AuthorizationMatrixTest {
         cases.add(same("GET", "/api/v1/audit-events", "/api/v1/audit-events", null, null, null, 200, 403, 403));
         cases.add(same("GET", "/api/v1/leads", "/api/v1/leads", null, null, null, 200, 200, 200));
         cases.add(same(
-                "POST", "/api/v1/leads", "/api/v1/leads", "{\"name\":\"Matrix Lead\",\"phone\":\"9999999999\",\"sourceId\":\"" + LEAD_SOURCE_ID + "\"}", null, "matrix-idempotency-key-0001", 201, 201, 201));
-        cases.add(same("GET", "/api/v1/leads/{id}", "/api/v1/leads/00000000-0000-7000-8000-000000000099", null, null, null, 404, 404, 404));
+                "POST",
+                "/api/v1/leads",
+                "/api/v1/leads",
+                "{\"name\":\"Matrix Lead\",\"phone\":\"9999999999\",\"sourceId\":\"" + LEAD_SOURCE_ID + "\"}",
+                null,
+                "matrix-idempotency-key-0001",
+                201,
+                201,
+                201));
+        cases.add(same(
+                "GET",
+                "/api/v1/leads/{id}",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099",
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
         cases.add(same(
                 "PATCH",
                 "/api/v1/leads/{id}",
@@ -410,12 +453,191 @@ class AuthorizationMatrixTest {
                 "POST",
                 "/api/v1/leads/{id}/assign",
                 "/api/v1/leads/00000000-0000-7000-8000-000000000099/assign",
-                "{\"assignedUserId\":\"22222222-2222-7222-8222-222222222201\"}",
+                "{\"assigneeId\":\"22222222-2222-7222-8222-222222222201\"}",
                 "\"0\"",
                 null,
                 404,
                 404,
                 404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/stage",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/stage",
+                "{\"stageId\":\"" + STAGE_OPEN_ID + "\"}",
+                "\"0\"",
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/notes",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/notes",
+                "{\"text\":\"Matrix note\"}",
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "POST",
+                "/api/v1/leads/{id}/contacts",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/contacts",
+                "{\"channel\":\"CALL\",\"outcome\":\"Connected\"}",
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same(
+                "GET",
+                "/api/v1/leads/{id}/activities",
+                "/api/v1/leads/00000000-0000-7000-8000-000000000099/activities",
+                null,
+                null,
+                null,
+                404,
+                404,
+                404));
+        cases.add(same("GET", "/api/v1/stages", "/api/v1/stages", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "PUT",
+                "/api/v1/stages/order",
+                "/api/v1/stages/order",
+                "{\"stageIds\":[\"" + STAGE_EMPTY_ID + "\",\"" + STAGE_OPEN_ID + "\"]}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/stages",
+                "/api/v1/stages",
+                "{\"name\":\"Matrix Stage\",\"category\":\"OPEN\"}",
+                null,
+                null,
+                201,
+                403,
+                403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/stages/{id}",
+                "/api/v1/stages/" + STAGE_EMPTY_ID,
+                "{\"name\":\"Empty Stage Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "DELETE", "/api/v1/stages/{id}", "/api/v1/stages/" + STAGE_EMPTY_ID, null, null, null, 204, 403, 403));
+        cases.add(same("GET", "/api/v1/sources", "/api/v1/sources", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/sources",
+                "/api/v1/sources",
+                "{\"name\":\"Matrix Source\"}",
+                null,
+                null,
+                201,
+                403,
+                403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/sources/{id}",
+                "/api/v1/sources/" + SOURCE_EMPTY_ID,
+                "{\"name\":\"Empty Source Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/sources/{id}",
+                "/api/v1/sources/" + SOURCE_EMPTY_ID,
+                null,
+                null,
+                null,
+                204,
+                403,
+                403));
+        cases.add(same("GET", "/api/v1/lost-reasons", "/api/v1/lost-reasons", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/lost-reasons",
+                "/api/v1/lost-reasons",
+                "{\"name\":\"Matrix Reason\"}",
+                null,
+                null,
+                201,
+                403,
+                403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/lost-reasons/{id}",
+                "/api/v1/lost-reasons/" + LOST_REASON_ID,
+                "{\"name\":\"Budget Mismatch Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/lost-reasons/{id}",
+                "/api/v1/lost-reasons/" + LOST_REASON_ID,
+                null,
+                null,
+                null,
+                204,
+                403,
+                403));
+        cases.add(same("GET", "/api/v1/tags", "/api/v1/tags", null, null, null, 200, 200, 200));
+        cases.add(same("POST", "/api/v1/tags", "/api/v1/tags", "{\"name\":\"Matrix Tag\"}", null, null, 201, 403, 403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/tags/{id}",
+                "/api/v1/tags/" + TAG_ID,
+                "{\"name\":\"Hot Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same("DELETE", "/api/v1/tags/{id}", "/api/v1/tags/" + TAG_ID, null, null, null, 204, 403, 403));
+        cases.add(same("GET", "/api/v1/property-types", "/api/v1/property-types", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "POST",
+                "/api/v1/property-types",
+                "/api/v1/property-types",
+                "{\"name\":\"Matrix Type\"}",
+                null,
+                null,
+                201,
+                403,
+                403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/property-types/{id}",
+                "/api/v1/property-types/" + PROPERTY_TYPE_ID,
+                "{\"name\":\"Apartment Renamed\"}",
+                null,
+                null,
+                200,
+                403,
+                403));
+        cases.add(same(
+                "DELETE",
+                "/api/v1/property-types/{id}",
+                "/api/v1/property-types/" + PROPERTY_TYPE_ID,
+                null,
+                null,
+                null,
+                204,
+                403,
+                403));
         cases.add(same("GET", "/api/v1/me", "/api/v1/me", null, null, null, 200, 200, 200));
         cases.add(same(
                 "POST",

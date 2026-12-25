@@ -1,23 +1,33 @@
 package com.example.crm.lead;
 
+import com.example.crm.shared.audit.AuditEvent;
+import com.example.crm.shared.audit.AuditEvent.ActorType;
+import com.example.crm.shared.audit.AuditEventWriter;
 import com.example.crm.shared.id.Uuids;
 import com.example.crm.shared.web.ApiException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class LeadService {
@@ -26,6 +36,8 @@ public class LeadService {
     private static final List<String> CONSENT_STATUSES = List.of("UNKNOWN", "CONSENTED", "REFUSED", "WITHDRAWN");
     private static final List<String> PURPOSES = List.of("BUY", "RENT", "INVEST");
     private static final List<String> STAGE_CATEGORIES = List.of("OPEN", "WON", "LOST");
+    private static final List<String> CONTACT_CHANNELS = List.of("CALL", "WHATSAPP", "MEETING", "EMAIL");
+    private static final String CREATE_LEAD_SCOPE = "CREATE_LEAD";
     private static final Map<String, String> SORT_FIELDS = Map.of(
             "createdAt", "l.created_at",
             "updatedAt", "l.updated_at",
@@ -36,10 +48,13 @@ public class LeadService {
             "stage", "s.name");
 
     private final JdbcTemplate jdbc;
-    private final Map<String, LeadResponse> idempotencyCache = new ConcurrentHashMap<>();
+    private final AuditEventWriter auditEventWriter;
+    private final ObjectMapper objectMapper;
 
-    public LeadService(JdbcTemplate jdbc) {
+    public LeadService(JdbcTemplate jdbc, AuditEventWriter auditEventWriter, ObjectMapper objectMapper) {
         this.jdbc = jdbc;
+        this.auditEventWriter = auditEventWriter;
+        this.objectMapper = objectMapper;
     }
 
     public record StageRef(UUID id, String name, String category) {}
@@ -110,9 +125,21 @@ public class LeadService {
 
     public record LeadPage(List<LeadListItem> items, PageMeta page) {}
 
-    public record DuplicateMatch(UUID leadId, String leadNumber, String name) {}
+    public record DuplicateMatch(
+            UUID leadId, String leadNumber, String name, String matchedOn, String assignedUserName) {}
 
-    public record DuplicateCheckResponse(boolean duplicateExists, List<DuplicateMatch> matches) {}
+    public record DuplicateCheckResponse(boolean duplicateExists, List<DuplicateMatch> matches, int outOfScopeCount) {}
+
+    public record ActivityResponse(
+            UUID id,
+            String type,
+            UserRef actor,
+            Instant occurredAt,
+            String summary,
+            Map<String, Object> details,
+            UUID priorActivityId) {}
+
+    public record ActivityPage(List<ActivityResponse> items, String nextCursor) {}
 
     @Transactional(readOnly = true)
     public LeadPage listLeads(
@@ -222,6 +249,15 @@ public class LeadService {
         if (Boolean.TRUE.equals(hasNextFollowUp)) {
             where.append(" AND l.next_follow_up_at IS NOT NULL");
         }
+        if (untouchedDays != null) {
+            if (untouchedDays < 1 || untouchedDays > 3650) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "untouchedDays is invalid.");
+            }
+            where.append(" AND COALESCE((SELECT max(a.occurred_at) FROM lead_activity a "
+                    + "WHERE a.organization_id = l.organization_id AND a.lead_id = l.id), l.created_at) "
+                    + "< now() - (? * interval '1 day')");
+            args.add(untouchedDays);
+        }
         if (archived == null || !archived) {
             where.append(" AND l.archived_at IS NULL");
         }
@@ -262,7 +298,8 @@ public class LeadService {
                                 : new SourceRef(rs.getObject("source_id", UUID.class), rs.getString("source_name")),
                         rs.getObject("assigned_user_id", UUID.class) == null
                                 ? null
-                                : new UserRef(rs.getObject("assigned_user_id", UUID.class), rs.getString("assigned_name")),
+                                : new UserRef(
+                                        rs.getObject("assigned_user_id", UUID.class), rs.getString("assigned_name")),
                         rs.getString("priority"),
                         toInstant(rs.getTimestamp("next_follow_up_at")),
                         rs.getBoolean("do_not_contact"),
@@ -284,8 +321,7 @@ public class LeadService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "BAD_REQUEST", "The request body is missing.");
         }
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            String cacheKey = actor.orgId() + ":" + idempotencyKey;
-            LeadResponse cached = idempotencyCache.get(cacheKey);
+            LeadResponse cached = loadIdempotent(actor.orgId(), CREATE_LEAD_SCOPE, idempotencyKey);
             if (cached != null) {
                 return cached;
             }
@@ -302,7 +338,8 @@ public class LeadService {
         BigDecimal budgetMin = optionalDecimal(body, "budgetMin", true);
         BigDecimal budgetMax = optionalDecimal(body, "budgetMax", true);
         if (budgetMin != null && budgetMax != null && budgetMin.compareTo(budgetMax) > 0) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "budgetMin must be <= budgetMax.");
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "budgetMin must be <= budgetMax.");
         }
         String priority = optionalEnum(body, "priority", PRIORITIES, "MEDIUM");
         String currency = optionalString(body, "currency", 3);
@@ -331,17 +368,9 @@ public class LeadService {
 
         UUID finalAssigned = resolveAssignee(actor, assignedUserId);
 
-        if (email != null) {
-            Long dup = jdbc.queryForObject(
-                    "SELECT count(*) FROM lead WHERE organization_id = ? AND lower(email) = lower(?)",
-                    Long.class, actor.orgId(), email);
-            if (dup != null && dup > 0) {
-                throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_LEAD", "A lead with this email already exists.");
-            }
-        }
-
         UUID id = Uuids.v7();
-        String number = "L-" + Math.floorMod(id.hashCode(), 100000);
+        Long seq = jdbc.queryForObject("SELECT nextval('lead_number_seq')", Long.class);
+        String number = String.format(Locale.ROOT, "L-%06d", seq == null ? 1 : seq);
 
         jdbc.update(
                 "INSERT INTO lead (id, organization_id, lead_number, name, phone_e164, phone_raw, alternate_phone_e164, "
@@ -380,9 +409,23 @@ public class LeadService {
                 actor.userId(),
                 actor.userId());
 
+        Instant now = Instant.now();
+        writeActivity(actor.orgId(), id, "CREATED", actor.userId(), now, "Lead created", null, null);
+        if (finalAssigned != null) {
+            insertAssignmentHistory(actor.orgId(), id, null, finalAssigned, null, actor.userId());
+            writeActivity(
+                    actor.orgId(),
+                    id,
+                    "ASSIGNED",
+                    actor.userId(),
+                    now,
+                    "Lead assigned",
+                    Map.of("toUserId", finalAssigned.toString()),
+                    null);
+        }
         LeadResponse response = loadLead(actor.orgId(), id);
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            idempotencyCache.put(actor.orgId() + ":" + idempotencyKey, response);
+            storeIdempotent(actor.orgId(), CREATE_LEAD_SCOPE, idempotencyKey, id);
         }
         return response;
     }
@@ -403,7 +446,8 @@ public class LeadService {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         if (body == null || body.isEmpty()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "At least one field is required.");
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "At least one field is required.");
         }
         LeadResponse current = loadLead(actor.orgId(), leadId);
         if (current == null || !inScope(actor, leadId)) {
@@ -431,7 +475,9 @@ public class LeadService {
             String norm = null;
             if (v != null) {
                 String raw = ((String) v).strip();
-                if (raw.length() > 32) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "alternatePhone too long.");
+                if (raw.length() > 32)
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "alternatePhone too long.");
                 if (!raw.isEmpty()) norm = normalizePhone(raw);
             }
             sets.add("alternate_phone_e164 = ?");
@@ -452,7 +498,8 @@ public class LeadService {
         if (body.containsKey("location")) {
             Object v = body.get("location");
             String loc = v == null ? null : ((String) v).strip();
-            if (loc != null && loc.length() > 300) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "location too long.");
+            if (loc != null && loc.length() > 300)
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "location too long.");
             sets.add("location = ?");
             args.add(loc);
         }
@@ -475,21 +522,25 @@ public class LeadService {
         }
         if (body.containsKey("priority")) {
             String p = optionalEnum(body, "priority", PRIORITIES, null);
-            if (p == null) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "priority is invalid.");
+            if (p == null)
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "priority is invalid.");
             sets.add("priority = ?");
             args.add(p);
         }
         if (body.containsKey("notes")) {
             Object v = body.get("notes");
             String n = v == null ? null : (String) v;
-            if (n != null && n.length() > 20000) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "notes too long.");
+            if (n != null && n.length() > 20000)
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "notes too long.");
             sets.add("notes = ?");
             args.add(n);
         }
         if (body.containsKey("requirementBhk")) {
             Object v = body.get("requirementBhk");
             String s = v == null ? null : ((String) v).strip();
-            if (s != null && s.length() > 50) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "requirementBhk too long.");
+            if (s != null && s.length() > 50)
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "requirementBhk too long.");
             sets.add("requirement_bhk = ?");
             args.add(s);
         }
@@ -509,13 +560,17 @@ public class LeadService {
         if (body.containsKey("possessionTimeline")) {
             Object v = body.get("possessionTimeline");
             String s = v == null ? null : ((String) v).strip();
-            if (s != null && s.length() > 100) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "possessionTimeline too long.");
+            if (s != null && s.length() > 100)
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "possessionTimeline too long.");
             sets.add("possession_timeline = ?");
             args.add(s);
         }
         if (body.containsKey("consentStatus")) {
             String c = optionalEnum(body, "consentStatus", CONSENT_STATUSES, null);
-            if (c == null) throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "consentStatus is invalid.");
+            if (c == null)
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "consentStatus is invalid.");
             sets.add("consent_status = ?, consent_recorded_at = COALESCE(consent_recorded_at, now())");
             args.add(c);
         }
@@ -536,7 +591,16 @@ public class LeadService {
         }
 
         if (sets.isEmpty()) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "At least one field is required.");
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "At least one field is required.");
+        }
+        BigDecimal effectiveMin =
+                body.containsKey("budgetMin") ? optionalDecimal(body, "budgetMin", true) : current.budgetMin();
+        BigDecimal effectiveMax =
+                body.containsKey("budgetMax") ? optionalDecimal(body, "budgetMax", true) : current.budgetMax();
+        if (effectiveMin != null && effectiveMax != null && effectiveMin.compareTo(effectiveMax) > 0) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "budgetMin must be <= budgetMax.");
         }
 
         sets.add("version = version + 1");
@@ -547,117 +611,136 @@ public class LeadService {
         args.add(leadId);
         args.add(current.version());
 
-        String sql = "UPDATE lead SET " + String.join(", ", sets)
-                + " WHERE organization_id = ? AND id = ? AND version = ?";
+        String sql =
+                "UPDATE lead SET " + String.join(", ", sets) + " WHERE organization_id = ? AND id = ? AND version = ?";
         int updated = jdbc.update(sql, args.toArray());
         if (updated == 0) {
-            throw new ApiException(HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
         }
 
         return loadLead(actor.orgId(), leadId);
     }
 
-    /**     * Checks for duplicate leads by phone or email.     * Only returns matches where the lead's assigned user is in the caller's scope.     * ADMIN sees all; MANAGER sees team plus unassigned; AGENT sees only assigned.     */
+    /**     * Checks for duplicate leads by phone or email.     * Only returns matches where the lead's assigned user is in the caller's scope.     * ADMIN sees all; MANAGER sees team plus unassigned; AGENT sees only assigned.     */
     @Transactional(readOnly = true)
-    public DuplicateCheckResponse duplicateCheck(UUID orgId, UUID userId, String phone, String email, UUID excludeLeadId) {
+    public DuplicateCheckResponse duplicateCheck(
+            UUID orgId, UUID userId, String phone, String email, UUID excludeLeadId) {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         if ((phone == null || phone.isBlank()) && (email == null || email.isBlank())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "phone or email is required.");
         }
         String normPhone = (phone == null || phone.isBlank()) ? null : normalizePhone(phone.strip());
-        String normEmail = (email == null || email.isBlank()) ? null : email.strip().toLowerCase(Locale.ROOT);
+        String normEmail =
+                (email == null || email.isBlank()) ? null : email.strip().toLowerCase(Locale.ROOT);
 
-        StringBuilder where = new StringBuilder(" WHERE organization_id = ?");
+        StringBuilder where = new StringBuilder(" WHERE l.organization_id = ?");
         List<Object> args = new ArrayList<>();
         args.add(actor.orgId());
         List<String> conds = new ArrayList<>();
         if (normPhone != null) {
-            conds.add("phone_e164 = ?");
+            conds.add("l.phone_e164 = ?");
             args.add(normPhone);
         }
         if (normEmail != null) {
-            conds.add("lower(email) = ?");
+            conds.add("lower(l.email) = ?");
             args.add(normEmail);
         }
         where.append(" AND (").append(String.join(" OR ", conds)).append(")");
         if (excludeLeadId != null) {
-            where.append(" AND id <> ?");
+            where.append(" AND l.id <> ?");
             args.add(excludeLeadId);
         }
 
-        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id, lead_number, name, assigned_user_id FROM lead" + where, args.toArray());
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT l.id, l.lead_number, l.name, l.phone_e164, l.assigned_user_id, u.name AS assigned_name "
+                        + "FROM lead l LEFT JOIN user_account u ON u.organization_id = l.organization_id "
+                        + "AND u.id = l.assigned_user_id"
+                        + where,
+                args.toArray());
         List<DuplicateMatch> matches = new ArrayList<>();
+        int outOfScope = 0;
         for (Map<String, Object> r : rows) {
             UUID leadId = (UUID) r.get("id");
             UUID assigned = (UUID) r.get("assigned_user_id");
             if (assigneeInScope(actor, assigned)) {
-                matches.add(new DuplicateMatch(leadId, (String) r.get("lead_number"), (String) r.get("name")));
+                String matchedOn = normPhone != null && normPhone.equals(r.get("phone_e164")) ? "PHONE" : "EMAIL";
+                matches.add(new DuplicateMatch(
+                        leadId, (String) r.get("lead_number"), (String) r.get("name"), matchedOn, (String)
+                                r.get("assigned_name")));
+            } else {
+                outOfScope++;
             }
         }
-        return new DuplicateCheckResponse(!matches.isEmpty(), matches);
+        return new DuplicateCheckResponse(!matches.isEmpty() || outOfScope > 0, matches, outOfScope);
     }
 
     @Transactional
-    public LeadResponse archiveLead(UUID orgId, UUID userId, UUID leadId) {
+    public LeadResponse archiveLead(UUID orgId, UUID userId, UUID leadId, String ifMatch) {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         LeadResponse current = loadLead(actor.orgId(), leadId);
         if (current == null || !inScope(actor, leadId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
         }
-        if (!"ADMIN".equals(actor.role()) && !actor.userId().equals(current.assignedUser() == null ? null : current.assignedUser().id())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only Admin or assignee can archive.");
+        requireAdminOrManager(actor, "archive");
+        requireIfMatch(ifMatch, current.version());
+        if (current.archivedAt() != null) {
+            return current;
         }
-        List<String> sets = new ArrayList<>();
-        List<Object> args = new ArrayList<>();
-        sets.add("archived_at = now()");
-        sets.add("version = version + 1");
-        sets.add("updated_by = ?");
-        args.add(actor.userId());
-        args.add(actor.orgId());
-        args.add(leadId);
-        args.add(current.version());
-        String sql = "UPDATE lead SET " + String.join(", ", sets)
-                + " WHERE organization_id = ? AND id = ? AND version = ?";
-        int updated = jdbc.update(sql, args.toArray());
+        int updated = jdbc.update(
+                "UPDATE lead SET archived_at = now(), version = version + 1, updated_at = now(), updated_by = ? "
+                        + "WHERE organization_id = ? AND id = ? AND version = ?",
+                actor.userId(),
+                actor.orgId(),
+                leadId,
+                current.version());
         if (updated == 0) {
-            throw new ApiException(HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
         }
+        writeActivity(actor.orgId(), leadId, "ARCHIVED", actor.userId(), Instant.now(), "Lead archived", null, null);
         return loadLead(actor.orgId(), leadId);
     }
 
+    private static void requireAdminOrManager(ActorContext actor, String action) {
+        if (!"ADMIN".equals(actor.role()) && !"MANAGER".equals(actor.role())) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN, "FORBIDDEN", "Only Admin or Manager can " + action + " a lead.");
+        }
+    }
+
     @Transactional
-    public LeadResponse restoreLead(UUID orgId, UUID userId, UUID leadId) {
+    public LeadResponse restoreLead(UUID orgId, UUID userId, UUID leadId, String ifMatch) {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         LeadResponse current = loadLead(actor.orgId(), leadId);
         if (current == null || !inScope(actor, leadId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
         }
-        if (!"ADMIN".equals(actor.role()) && !actor.userId().equals(current.assignedUser() == null ? null : current.assignedUser().id())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only Admin or assignee can restore.");
+        requireAdminOrManager(actor, "restore");
+        requireIfMatch(ifMatch, current.version());
+        if (current.archivedAt() == null) {
+            return current;
         }
-        List<String> sets = new ArrayList<>();
-        List<Object> args = new ArrayList<>();
-        sets.add("archived_at = null");
-        sets.add("version = version + 1");
-        sets.add("updated_by = ?");
-        args.add(actor.userId());
-        args.add(actor.orgId());
-        args.add(leadId);
-        args.add(current.version());
-        String sql = "UPDATE lead SET " + String.join(", ", sets)
-                + " WHERE organization_id = ? AND id = ? AND version = ?";
-        int updated = jdbc.update(sql, args.toArray());
+        int updated = jdbc.update(
+                "UPDATE lead SET archived_at = null, version = version + 1, updated_at = now(), updated_by = ? "
+                        + "WHERE organization_id = ? AND id = ? AND version = ?",
+                actor.userId(),
+                actor.orgId(),
+                leadId,
+                current.version());
         if (updated == 0) {
-            throw new ApiException(HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
         }
+        writeActivity(actor.orgId(), leadId, "RESTORED", actor.userId(), Instant.now(), "Lead restored", null, null);
         return loadLead(actor.orgId(), leadId);
     }
 
     @Transactional
-    public void deleteLead(UUID orgId, UUID userId, UUID leadId) {
+    public void deleteLead(UUID orgId, UUID userId, UUID leadId, String ifMatch) {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         LeadResponse current = loadLead(actor.orgId(), leadId);
@@ -667,57 +750,559 @@ public class LeadService {
         if (!"ADMIN".equals(actor.role())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Only Admin can delete.");
         }
-        jdbc.update(
-                "DELETE FROM lead WHERE organization_id = ? AND id = ?",
-                actor.orgId(), leadId);
+        requireIfMatch(ifMatch, current.version());
+        int deleted = jdbc.update(
+                "DELETE FROM lead WHERE organization_id = ? AND id = ? AND version = ?",
+                actor.orgId(),
+                leadId,
+                current.version());
+        if (deleted == 0) {
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+        }
+        auditEventWriter.write(new AuditEvent(
+                actor.orgId(),
+                actor.userId(),
+                ActorType.USER,
+                "LEAD_DELETED",
+                "lead",
+                leadId,
+                null,
+                null,
+                traceId(),
+                Map.of("leadNumber", current.leadNumber())));
     }
 
     @Transactional
-    public LeadResponse assignLead(UUID orgId, UUID userId, UUID leadId, UUID targetUserId) {
+    public LeadResponse assignLead(
+            UUID orgId, UUID userId, UUID leadId, String ifMatch, UUID assigneeId, String reason) {
         setTenant(orgId);
         ActorContext actor = loadActor(orgId, userId);
         LeadResponse current = loadLead(actor.orgId(), leadId);
         if (current == null || !inScope(actor, leadId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
         }
-        Long cnt = jdbc.queryForObject(
-                "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND status = 'ACTIVE'",
-                Long.class, actor.orgId(), targetUserId);
-        if (cnt == null || cnt == 0) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "targetUserId is invalid.");
+        if ("AGENT".equals(actor.role())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Agents cannot assign leads.");
         }
-        if ("MANAGER".equals(actor.role())) {
-            Long teamCnt = jdbc.queryForObject(
-                    "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND (team_id = ? OR team_id IS NULL)",
-                    Long.class, actor.orgId(), targetUserId, actor.teamId());
-            if (teamCnt == null || teamCnt == 0) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "targetUserId is out of scope.");
+        requireIfMatch(ifMatch, current.version());
+        if (reason != null && reason.length() > 500) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "reason is too long.");
+        }
+        if (assigneeId != null) {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT team_id FROM user_account WHERE organization_id = ? AND id = ? AND status = 'ACTIVE'",
+                    actor.orgId(),
+                    assigneeId);
+            if (rows.isEmpty()) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assigneeId is invalid.");
+            }
+            if ("MANAGER".equals(actor.role())) {
+                Object teamObj = rows.get(0).get("team_id");
+                UUID targetTeam = teamObj instanceof UUID u ? u : null;
+                if (actor.teamId() == null || !actor.teamId().equals(targetTeam)) {
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assigneeId is out of scope.");
+                }
             }
         }
+        UUID previousAssignee =
+                current.assignedUser() == null ? null : current.assignedUser().id();
+        int updated = jdbc.update(
+                "UPDATE lead SET assigned_user_id = ?, version = version + 1, updated_at = now(), updated_by = ? "
+                        + "WHERE organization_id = ? AND id = ? AND version = ?",
+                assigneeId,
+                actor.userId(),
+                actor.orgId(),
+                leadId,
+                current.version());
+        if (updated == 0) {
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+        }
+        insertAssignmentHistory(actor.orgId(), leadId, previousAssignee, assigneeId, reason, actor.userId());
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("fromUserId", previousAssignee == null ? null : previousAssignee.toString());
+        details.put("toUserId", assigneeId == null ? null : assigneeId.toString());
+        if (reason != null) {
+            details.put("reason", reason);
+        }
+        writeActivity(
+                actor.orgId(),
+                leadId,
+                "ASSIGNED",
+                actor.userId(),
+                Instant.now(),
+                assigneeId == null ? "Lead unassigned" : "Lead assigned",
+                details,
+                null);
+        return loadLead(actor.orgId(), leadId);
+    }
+
+    @Transactional
+    public LeadResponse changeStage(UUID orgId, UUID userId, UUID leadId, String ifMatch, Map<String, Object> body) {
+        setTenant(orgId);
+        ActorContext actor = loadActor(orgId, userId);
+        if (body == null) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "The request body is missing.");
+        }
+        LeadResponse current = loadLead(actor.orgId(), leadId);
+        if (current == null || !inScope(actor, leadId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
+        }
+        requireIfMatch(ifMatch, current.version());
+        UUID stageId = requiredUuid(body, "stageId");
+        List<Map<String, Object>> stageRows = jdbc.queryForList(
+                "SELECT name, category, requires_lost_reason FROM pipeline_stage "
+                        + "WHERE organization_id = ? AND id = ? AND active = true",
+                actor.orgId(),
+                stageId);
+        if (stageRows.isEmpty()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "stageId is invalid.");
+        }
+        String targetName = (String) stageRows.get(0).get("name");
+        String targetCategory = (String) stageRows.get(0).get("category");
+        boolean requiresLostReason = Boolean.TRUE.equals(stageRows.get(0).get("requires_lost_reason"));
+        String currentCategory =
+                current.stage() == null ? "OPEN" : current.stage().category();
+        String reason = textField(body, "reason", 500);
+        boolean closedMove = ("WON".equals(currentCategory) || "LOST".equals(currentCategory))
+                && !targetCategory.equals(currentCategory);
+        if (closedMove) {
+            requireAdminOrManager(actor, "reopen");
+            if (reason == null || reason.isBlank()) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "VALIDATION_FAILED",
+                        "reason is required to move a closed lead.");
+            }
+        }
+        UUID lostReasonId = optionalUuid(body, "lostReasonId");
+        String lostReasonNote = textField(body, "lostReasonNote", 500);
+        if ("LOST".equals(targetCategory)) {
+            if (lostReasonId != null) {
+                Long cnt = jdbc.queryForObject(
+                        "SELECT count(*) FROM lost_reason WHERE organization_id = ? AND id = ?",
+                        Long.class,
+                        actor.orgId(),
+                        lostReasonId);
+                if (cnt == null || cnt == 0) {
+                    throw new ApiException(
+                            HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "lostReasonId is invalid.");
+                }
+            }
+            if (requiresLostReason && lostReasonId == null) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "lostReasonId is required.");
+            }
+        } else {
+            lostReasonId = null;
+            lostReasonNote = null;
+        }
+
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
-        sets.add("assigned_user_id = ?");
+        sets.add("stage_id = ?");
+        args.add(stageId);
+        sets.add("lost_reason_id = ?");
+        args.add(lostReasonId);
+        sets.add("lost_reason_note = ?");
+        args.add(lostReasonNote);
+        if ("WON".equals(targetCategory)) {
+            sets.add("converted_at = COALESCE(converted_at, now())");
+            sets.add("lost_at = null");
+        } else if ("LOST".equals(targetCategory)) {
+            sets.add("lost_at = now()");
+            sets.add("converted_at = null");
+        } else if (closedMove) {
+            sets.add("converted_at = null");
+            sets.add("lost_at = null");
+        }
         sets.add("version = version + 1");
+        sets.add("updated_at = now()");
         sets.add("updated_by = ?");
-        args.add(targetUserId);
         args.add(actor.userId());
         args.add(actor.orgId());
         args.add(leadId);
         args.add(current.version());
-        String sql = "UPDATE lead SET " + String.join(", ", sets)
-                + " WHERE organization_id = ? AND id = ? AND version = ?";
-        int updated = jdbc.update(sql, args.toArray());
+        int updated = jdbc.update(
+                "UPDATE lead SET " + String.join(", ", sets) + " WHERE organization_id = ? AND id = ? AND version = ?",
+                args.toArray());
         if (updated == 0) {
-            throw new ApiException(HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
         }
+        jdbc.update(
+                "INSERT INTO lead_stage_history (id, organization_id, lead_id, from_stage_id, to_stage_id, reason, "
+                        + "lost_reason_id, changed_by) VALUES (?,?,?,?,?,?,?,?)",
+                Uuids.v7(),
+                actor.orgId(),
+                leadId,
+                current.stage() == null ? null : current.stage().id(),
+                stageId,
+                reason,
+                lostReasonId,
+                actor.userId());
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put(
+                "fromStageId",
+                current.stage() == null ? null : current.stage().id().toString());
+        details.put("toStageId", stageId.toString());
+        if (reason != null) {
+            details.put("reason", reason);
+        }
+        String type = closedMove && "OPEN".equals(targetCategory) ? "REOPENED" : "STAGE_CHANGED";
+        writeActivity(
+                actor.orgId(),
+                leadId,
+                type,
+                actor.userId(),
+                Instant.now(),
+                "Stage changed to " + targetName,
+                details,
+                null);
         return loadLead(actor.orgId(), leadId);
+    }
+
+    @Transactional
+    public ActivityResponse addNote(UUID orgId, UUID userId, UUID leadId, Map<String, Object> body) {
+        setTenant(orgId);
+        ActorContext actor = loadActor(orgId, userId);
+        LeadResponse lead = loadLead(actor.orgId(), leadId);
+        if (lead == null || !inScope(actor, leadId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
+        }
+        if (body == null || !(body.get("text") instanceof String raw)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "text is required.");
+        }
+        String noteText = raw.strip();
+        if (noteText.isEmpty() || noteText.length() > 20000) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "text length is invalid.");
+        }
+        UUID corrects = optionalUuid(body, "correctsActivityId");
+        if (corrects != null) {
+            Long cnt = jdbc.queryForObject(
+                    "SELECT count(*) FROM lead_activity WHERE organization_id = ? AND lead_id = ? AND id = ?",
+                    Long.class,
+                    actor.orgId(),
+                    leadId,
+                    corrects);
+            if (cnt == null || cnt == 0) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "correctsActivityId is invalid.");
+            }
+        }
+        UUID activityId = Uuids.v7();
+        String summary = noteText.length() > 500 ? noteText.substring(0, 500) : noteText;
+        writeActivityWithId(
+                activityId,
+                actor.orgId(),
+                leadId,
+                corrects == null ? "NOTE" : "NOTE_CORRECTED",
+                actor.userId(),
+                Instant.now(),
+                summary,
+                Map.of("text", noteText),
+                corrects);
+        return loadActivity(actor.orgId(), activityId);
+    }
+
+    @Transactional
+    public ActivityResponse logContact(UUID orgId, UUID userId, UUID leadId, Map<String, Object> body) {
+        setTenant(orgId);
+        ActorContext actor = loadActor(orgId, userId);
+        LeadResponse lead = loadLead(actor.orgId(), leadId);
+        if (lead == null || !inScope(actor, leadId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
+        }
+        if (body == null) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "The request body is missing.");
+        }
+        String channel = body.get("channel") instanceof String c ? c.strip().toUpperCase(Locale.ROOT) : "";
+        if (!CONTACT_CHANNELS.contains(channel)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "channel is invalid.");
+        }
+        String outcome = body.get("outcome") instanceof String o ? o.strip() : "";
+        if (outcome.isEmpty() || outcome.length() > 100) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "outcome must be 1 to 100 characters.");
+        }
+        String note = textField(body, "note", 5000);
+        Instant occurredAt = Instant.now();
+        if (body.get("occurredAt") instanceof String at && !at.isBlank()) {
+            try {
+                occurredAt = Instant.parse(at.strip());
+            } catch (DateTimeParseException e) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "occurredAt is invalid.");
+            }
+            if (occurredAt.isAfter(Instant.now())) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "occurredAt cannot be in the future.");
+            }
+        }
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("channel", channel);
+        details.put("outcome", outcome);
+        if (note != null) {
+            details.put("note", note);
+        }
+        UUID activityId = Uuids.v7();
+        writeActivityWithId(
+                activityId,
+                actor.orgId(),
+                leadId,
+                "CONTACT_LOGGED",
+                actor.userId(),
+                occurredAt,
+                channel + ": " + outcome,
+                details,
+                null);
+        return loadActivity(actor.orgId(), activityId);
+    }
+
+    @Transactional(readOnly = true)
+    public ActivityPage listActivities(UUID orgId, UUID userId, UUID leadId, String cursor, Integer limit) {
+        setTenant(orgId);
+        ActorContext actor = loadActor(orgId, userId);
+        LeadResponse lead = loadLead(actor.orgId(), leadId);
+        if (lead == null || !inScope(actor, leadId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Lead not found.");
+        }
+        int lim = limit == null ? 50 : limit;
+        if (lim < 1 || lim > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid limit.");
+        }
+        StringBuilder sql = new StringBuilder("SELECT a.id, a.type, a.occurred_at, a.summary, a.details, "
+                + "a.prior_activity_id, a.actor_user_id, u.name AS actor_name FROM lead_activity a "
+                + "LEFT JOIN user_account u ON u.organization_id = a.organization_id AND u.id = a.actor_user_id "
+                + "WHERE a.organization_id = ? AND a.lead_id = ?");
+        List<Object> args = new ArrayList<>();
+        args.add(actor.orgId());
+        args.add(leadId);
+        if (cursor != null && !cursor.isBlank()) {
+            String[] decoded = decodeCursor(cursor);
+            sql.append(" AND (a.occurred_at, a.id) < (?::timestamptz, ?::uuid)");
+            args.add(decoded[0]);
+            args.add(decoded[1]);
+        }
+        sql.append(" ORDER BY a.occurred_at DESC, a.id DESC LIMIT ?");
+        args.add(lim + 1);
+        List<ActivityResponse> rows = jdbc.query(sql.toString(), (rs, rowNum) -> mapActivity(rs), args.toArray());
+        boolean hasMore = rows.size() > lim;
+        List<ActivityResponse> items = hasMore ? new ArrayList<>(rows.subList(0, lim)) : rows;
+        String nextCursor = null;
+        if (hasMore && !items.isEmpty()) {
+            ActivityResponse last = items.get(items.size() - 1);
+            nextCursor = encodeCursor(last.occurredAt(), last.id());
+        }
+        return new ActivityPage(items, nextCursor);
+    }
+
+    private List<TagRef> loadTags(UUID orgId, java.sql.Array tagArray) throws SQLException {
+        if (tagArray == null) {
+            return List.of();
+        }
+        UUID[] ids = (UUID[]) tagArray.getArray();
+        if (ids == null || ids.length == 0) {
+            return List.of();
+        }
+        return jdbc.query(
+                "SELECT id, name FROM tag WHERE organization_id = ? AND id = ANY(?::uuid[]) ORDER BY name",
+                (r, n) -> new TagRef(r.getObject("id", UUID.class), r.getString("name")),
+                orgId,
+                toPgArray(Arrays.asList(ids)));
+    }
+
+    private void insertAssignmentHistory(
+            UUID orgId, UUID leadId, UUID fromUserId, UUID toUserId, String reason, UUID assignedBy) {
+        jdbc.update(
+                "INSERT INTO lead_assignment_history (id, organization_id, lead_id, from_user_id, to_user_id, "
+                        + "reason, assigned_by) VALUES (?,?,?,?,?,?,?)",
+                Uuids.v7(),
+                orgId,
+                leadId,
+                fromUserId,
+                toUserId,
+                reason,
+                assignedBy);
+    }
+
+    private void writeActivity(
+            UUID orgId,
+            UUID leadId,
+            String type,
+            UUID actorId,
+            Instant occurredAt,
+            String summary,
+            Map<String, Object> details,
+            UUID priorId) {
+        writeActivityWithId(Uuids.v7(), orgId, leadId, type, actorId, occurredAt, summary, details, priorId);
+    }
+
+    private void writeActivityWithId(
+            UUID id,
+            UUID orgId,
+            UUID leadId,
+            String type,
+            UUID actorId,
+            Instant occurredAt,
+            String summary,
+            Map<String, Object> details,
+            UUID priorId) {
+        String detailsJson = details == null || details.isEmpty() ? "{}" : toJson(details);
+        jdbc.update(
+                "INSERT INTO lead_activity (id, organization_id, lead_id, type, actor_user_id, occurred_at, "
+                        + "summary, details, prior_activity_id) VALUES (?,?,?,?,?,?,?,CAST(? AS jsonb),?)",
+                id,
+                orgId,
+                leadId,
+                type,
+                actorId,
+                Timestamp.from(occurredAt),
+                summary,
+                detailsJson,
+                priorId);
+    }
+
+    private String toJson(Map<String, Object> details) {
+        try {
+            return objectMapper.writeValueAsString(details);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("Cannot serialise activity details.", e);
+        }
+    }
+
+    private ActivityResponse loadActivity(UUID orgId, UUID activityId) {
+        List<ActivityResponse> rows = jdbc.query(
+                "SELECT a.id, a.type, a.occurred_at, a.summary, a.details, a.prior_activity_id, a.actor_user_id, "
+                        + "u.name AS actor_name FROM lead_activity a "
+                        + "LEFT JOIN user_account u ON u.organization_id = a.organization_id "
+                        + "AND u.id = a.actor_user_id WHERE a.organization_id = ? AND a.id = ?",
+                (rs, rowNum) -> mapActivity(rs),
+                orgId,
+                activityId);
+        if (rows.isEmpty()) {
+            throw new IllegalStateException("Activity not found after write.");
+        }
+        return rows.get(0);
+    }
+
+    private ActivityResponse mapActivity(ResultSet rs) throws SQLException {
+        UUID actorId = rs.getObject("actor_user_id", UUID.class);
+        UserRef actorRef = actorId == null ? null : new UserRef(actorId, rs.getString("actor_name"));
+        return new ActivityResponse(
+                rs.getObject("id", UUID.class),
+                rs.getString("type"),
+                actorRef,
+                rs.getTimestamp("occurred_at").toInstant(),
+                rs.getString("summary"),
+                parseDetails(rs.getString("details")),
+                rs.getObject("prior_activity_id", UUID.class));
+    }
+
+    private Map<String, Object> parseDetails(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (JacksonException e) {
+            return Map.of();
+        }
+    }
+
+    private LeadResponse loadIdempotent(UUID orgId, String scope, String key) {
+        List<String> rows = jdbc.query(
+                "SELECT response_body::text FROM idempotency_record "
+                        + "WHERE organization_id = ? AND scope = ? AND idempotency_key = ?",
+                (rs, rowNum) -> rs.getString(1),
+                orgId,
+                scope,
+                key);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        String json = rows.get(0);
+        int keyIdx = json.indexOf("\"leadId\"");
+        if (keyIdx < 0) {
+            return null;
+        }
+        int colon = json.indexOf(':', keyIdx);
+        if (colon < 0) {
+            return null;
+        }
+        int start = json.indexOf('"', colon + 1);
+        if (start < 0) {
+            return null;
+        }
+        int end = json.indexOf('"', start + 1);
+        if (end < 0) {
+            return null;
+        }
+        try {
+            return loadLead(orgId, UUID.fromString(json.substring(start + 1, end)));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private void storeIdempotent(UUID orgId, String scope, String key, UUID leadId) {
+        jdbc.update(
+                "INSERT INTO idempotency_record (organization_id, scope, idempotency_key, response_body) "
+                        + "VALUES (?,?,?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING",
+                orgId,
+                scope,
+                key,
+                "{\"leadId\":\"" + leadId + "\"}");
+    }
+
+    private static String textField(Map<String, Object> body, String key, int max) {
+        if (!body.containsKey(key) || body.get(key) == null) {
+            return null;
+        }
+        if (!(body.get(key) instanceof String text)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " must be a string.");
+        }
+        String value = text.strip();
+        if (value.length() > max) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " is too long.");
+        }
+        return value.isEmpty() ? null : value;
+    }
+
+    private static String encodeCursor(Instant occurredAt, UUID id) {
+        String raw = occurredAt.toString() + "|" + id;
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String[] decodeCursor(String cursor) {
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            String[] parts = raw.split("\\|", 2);
+            if (parts.length != 2) {
+                throw new IllegalArgumentException("bad cursor");
+            }
+            Instant.parse(parts[0]);
+            UUID.fromString(parts[1]);
+            return parts;
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "cursor is invalid.");
+        }
+    }
+
+    private static String traceId() {
+        String traceId = MDC.get("traceId");
+        return traceId == null || traceId.isBlank() ? "no-trace" : traceId;
     }
 
     private boolean inScope(ActorContext actor, UUID leadId) {
         List<UUID> assigned = jdbc.query(
                 "SELECT assigned_user_id FROM lead WHERE organization_id = ? AND id = ?",
                 (rs, rowNum) -> rs.getObject("assigned_user_id", UUID.class),
-                actor.orgId(), leadId);
+                actor.orgId(),
+                leadId);
         if (assigned.isEmpty()) return false;
         return assigneeInScope(actor, assigned.get(0));
     }
@@ -730,7 +1315,10 @@ public class LeadService {
             if (actor.teamId() == null) return false;
             Long cnt = jdbc.queryForObject(
                     "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND team_id = ?",
-                    Long.class, actor.orgId(), assignedUserId, actor.teamId());
+                    Long.class,
+                    actor.orgId(),
+                    assignedUserId,
+                    actor.teamId());
             return cnt != null && cnt > 0;
         }
         return false;
@@ -751,7 +1339,8 @@ public class LeadService {
                         + "LEFT JOIN user_account u ON u.organization_id = l.organization_id AND u.id = l.assigned_user_id "
                         + "WHERE l.organization_id = ? AND l.id = ?",
                 (rs, rowNum) -> mapLead(rs, orgId),
-                orgId, leadId);
+                orgId,
+                leadId);
         return rows.isEmpty() ? null : rows.get(0);
     }
 
@@ -765,7 +1354,8 @@ public class LeadService {
             List<StageRef> st = jdbc.query(
                     "SELECT id, name, category FROM pipeline_stage WHERE organization_id = ? AND id = ?",
                     (r, n) -> new StageRef(r.getObject("id", UUID.class), r.getString("name"), r.getString("category")),
-                    orgId, stageId);
+                    orgId,
+                    stageId);
             stage = st.isEmpty() ? new StageRef(stageId, "New", "OPEN") : st.get(0);
         }
 
@@ -775,7 +1365,10 @@ public class LeadService {
         UUID assignedId = rs.getObject("assigned_user_id", UUID.class);
         UserRef assigned = assignedId == null ? null : new UserRef(assignedId, rs.getString("assigned_name"));
 
-        UUID[] propIds = (UUID[]) (rs.getArray("interested_property_ids") == null ? null : rs.getArray("interested_property_ids").getArray());
+        UUID[] propIds = (UUID[])
+                (rs.getArray("interested_property_ids") == null
+                        ? null
+                        : rs.getArray("interested_property_ids").getArray());
         List<UUID> interested = propIds == null ? List.of() : Arrays.asList(propIds);
 
         return new LeadResponse(
@@ -809,7 +1402,7 @@ public class LeadService {
                 toInstant(rs.getTimestamp("lost_at")),
                 toInstant(rs.getTimestamp("next_follow_up_at")),
                 toInstant(rs.getTimestamp("archived_at")),
-                List.of(),
+                loadTags(orgId, rs.getArray("tag_ids")),
                 interested,
                 rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant(),
@@ -829,14 +1422,21 @@ public class LeadService {
         jdbc.update(
                 "INSERT INTO pipeline_stage (id, organization_id, name, category, position, active, created_by, updated_by) "
                         + "VALUES (?,?,?,?,0,true,?,?)",
-                id, orgId, "New", "OPEN", null, null);
+                id,
+                orgId,
+                "New",
+                "OPEN",
+                null,
+                null);
         return id;
     }
 
     private void validateSourceId(UUID orgId, UUID sourceId) {
         Long count = jdbc.queryForObject(
                 "SELECT count(*) FROM lead_source WHERE organization_id = ? AND id = ? AND active = true",
-                Long.class, orgId, sourceId);
+                Long.class,
+                orgId,
+                sourceId);
         if (count == null || count == 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "sourceId is invalid.");
         }
@@ -846,12 +1446,14 @@ public class LeadService {
         List<String> rows = jdbc.query(
                 "SELECT category FROM pipeline_stage WHERE organization_id = ? AND id = ? AND active = true",
                 (rs, rowNum) -> rs.getString("category"),
-                orgId, stageId);
+                orgId,
+                stageId);
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "stageId is invalid.");
         }
         if (createOnly && !"OPEN".equals(rows.get(0))) {
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "WON/LOST stages are not allowed on create.");
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "WON/LOST stages are not allowed on create.");
         }
     }
 
@@ -864,16 +1466,22 @@ public class LeadService {
         }
         Long cnt = jdbc.queryForObject(
                 "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND status = 'ACTIVE'",
-                Long.class, actor.orgId(), requested);
+                Long.class,
+                actor.orgId(),
+                requested);
         if (cnt == null || cnt == 0) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assignedUserId is invalid.");
         }
         if ("MANAGER".equals(actor.role())) {
             Long teamCnt = jdbc.queryForObject(
                     "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND (team_id = ? OR team_id IS NULL)",
-                    Long.class, actor.orgId(), requested, actor.teamId());
+                    Long.class,
+                    actor.orgId(),
+                    requested,
+                    actor.teamId());
             if (teamCnt == null || teamCnt == 0) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assignedUserId is out of scope.");
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "assignedUserId is out of scope.");
             }
         }
         return requested;
@@ -889,7 +1497,8 @@ public class LeadService {
         }
         int expected = Integer.parseInt(trimmed.substring(1, trimmed.length() - 1));
         if (expected != version) {
-            throw new ApiException(HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
+            throw new ApiException(
+                    HttpStatus.PRECONDITION_FAILED, "RECORD_CHANGED", "The record changed. Reload and try again.");
         }
     }
 
@@ -973,7 +1582,8 @@ public class LeadService {
             try {
                 d = new BigDecimal(s);
             } catch (NumberFormatException e) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " must be a number.");
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " must be a number.");
             }
         } else {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " must be a number.");
@@ -987,7 +1597,8 @@ public class LeadService {
         return d;
     }
 
-    private static String optionalEnum(Map<String, Object> body, String key, List<String> allowed, String defaultValue) {
+    private static String optionalEnum(
+            Map<String, Object> body, String key, List<String> allowed, String defaultValue) {
         if (!body.containsKey(key)) return defaultValue;
         Object v = body.get(key);
         if (v == null) return defaultValue;
@@ -1045,12 +1656,14 @@ public class LeadService {
         List<UUID> out = new ArrayList<>();
         for (Object o : list) {
             if (!(o instanceof String text)) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " items must be UUIDs.");
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " items must be UUIDs.");
             }
             try {
                 out.add(UUID.fromString(text));
             } catch (IllegalArgumentException e) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " items must be UUIDs.");
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", key + " items must be UUIDs.");
             }
         }
         return List.copyOf(out);
@@ -1105,8 +1718,10 @@ public class LeadService {
                         + "JOIN user_role ur ON ur.organization_id = u.organization_id AND ur.user_id = u.id "
                         + "JOIN role r ON r.id = ur.role_id "
                         + "WHERE u.organization_id = ? AND u.id = ? AND u.status = 'ACTIVE' LIMIT 1",
-                (rs, rowNum) -> new ActorContext(orgId, userId, rs.getString("role"), rs.getObject("team_id", UUID.class)),
-                orgId, userId);
+                (rs, rowNum) ->
+                        new ActorContext(orgId, userId, rs.getString("role"), rs.getObject("team_id", UUID.class)),
+                orgId,
+                userId);
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required.");
         }

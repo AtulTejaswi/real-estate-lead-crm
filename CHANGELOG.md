@@ -2,6 +2,18 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 3: Leads
+### Added (2026-12-25)
+- Backend: `V8__lead_phase3_completion.sql` adds configuration list tables (`lost_reason`, `tag`, `property_type`), stage `requires_lost_reason`, append-only `lead_activity`, `lead_stage_history`, `lead_assignment_history`, durable `idempotency_record`, search indexes, `lead_number_seq`, row-level security and grants. Duplicate email is now a warning (unique index dropped, LEAD-05).
+- Backend: `ConfigController`/`ConfigService` provide stages (list, create, update with lead move on disable, delete empty, reorder) and CRUD for sources, lost reasons, tags and property types. All roles read; Admin writes.
+- Backend: lead actions assign/unassign (LEAD-09), stage change with lost-reason and reopen rules, notes, contact logging (LEAD-11) and cursor-paged timeline (ACT-01 base). Archive/restore are Admin or Manager in scope; permanent delete is Admin only and audited without personal data. All mutations require `If-Match`. Create idempotency is stored in the database. Tag names are returned in lead responses. `untouchedDays` filter works.
+- Backend: AUTH-09 deactivation now reassigns open leads through `JdbcWorkReassignmentPort`. Bootstrap seeds default stages and standard configuration lists.
+- Backend tests: `LeadHttpTest` (validation, phone normalisation, idempotency, duplicate scope, scope, concurrency, lifecycle, timeline, delete audit); matrix, contract, tenant isolation and migration gates updated for the new routes and tables.
+- Web: `LeadsPage` (search, filters, pagination, add form with duplicate warning) and `LeadDetailPage` (edit, stage, assign, archive/restore, delete, contact logging, notes, timeline), typed API client and tests.
+- Mobile: leads list, add/edit form and detail screen, token interceptor on Dio, widget tests. Flutter is not installed on the build machine, so mobile analysis and tests were not run locally.
+- Docs: `docs/phase-3/PHASE_3_REPORT.md`.
+- Not done: 200,000-row search performance test; configuration list UI; mobile verification on a device/emulator.
+
 ## [Unreleased] - Phase 2: Tenancy, identity and access
 ### Decisions (2026-12-23)
 - Scope tightened: PLAT-01 (platform operator surface, platform tables, `/platform/v1` and console) moves to Phase 3. Phase 2 is limited to AUTH-01 to AUTH-09, the audit log base and the 26 existing API routes, with no OpenAPI or generated-client change. Slices: S0 schema/RLS, S1 first-run admin, S2 sign-in and sessions, S3 password reset, S4 invitations/users/teams, S5 MFA, S6 deactivation/reassignment and audit viewer, S7 security gate.
