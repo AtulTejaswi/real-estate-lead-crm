@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { LeadBoard } from './LeadBoard';
 import {
   checkDuplicate,
   createLead,
@@ -26,6 +27,7 @@ export function LeadsPage() {
   const [priority, setPriority] = useState('');
   const [stageId, setStageId] = useState('');
   const [archived, setArchived] = useState(false);
+  const [view, setView] = useState<'list' | 'board'>('list');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -156,7 +158,7 @@ export function LeadsPage() {
   return (
     <section className="page leads-page">
       <h1>Leads</h1>
-      <p>
+      <p className="action-row">
         <button
           type="button"
           onClick={() => {
@@ -167,6 +169,15 @@ export function LeadsPage() {
         >
           {showForm ? 'Close form' : 'Add lead'}
         </button>
+        <span role="group" aria-label="Leads view">
+          View:{' '}
+          <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>
+            Board
+          </button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>
+            List
+          </button>
+        </span>
       </p>
 
       {showForm ? (
@@ -276,114 +287,124 @@ export function LeadsPage() {
         </p>
       ) : null}
 
-      <form className="filter-row" aria-label="Search leads" onSubmit={handleSearch}>
-        <label>
-          Search
-          <input
-            name="q"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Name, phone, email or number"
-          />
-        </label>
-        <label>
-          Stage
-          <select name="stageId" value={stageId} onChange={(e) => setStageId(e.target.value)}>
-            <option value="">All stages</option>
-            {stages.map((stage) => (
-              <option key={stage.id} value={stage.id}>
-                {stage.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Priority
-          <select name="priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
-            <option value="">All priorities</option>
-            {PRIORITIES.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            name="archived"
-            checked={archived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
-          Include archived
-        </label>
-        <button type="submit">Search</button>
-      </form>
+      {view === 'board' ? <LeadBoard /> : null}
 
-      {error ? <p className="error-message">{error}</p> : null}
-      {loading ? <p role="status">Loading leads…</p> : null}
-      {!loading && leads.length === 0 ? (
-        <p>No leads found. Change the filters or add a lead.</p>
-      ) : null}
-      {leads.length > 0 ? (
-        <table>
-          <thead>
-            <tr>
-              <th>Number</th>
-              <th>Name</th>
-              <th>Phone</th>
-              <th>Stage</th>
-              <th>Priority</th>
-              <th>Assigned</th>
-            </tr>
-          </thead>
-          <tbody>
-            {leads.map((lead) => (
-              <tr key={lead.id}>
-                <td>{lead.leadNumber}</td>
-                <td>
-                  <Link to={`/leads/${lead.id}`}>{lead.name}</Link>
-                </td>
-                <td>
-                  {lead.phone}
-                  {lead.doNotContact ? ' (do not contact)' : ''}
-                </td>
-                <td>{lead.stage.name}</td>
-                <td>{lead.priority}</td>
-                <td>{lead.assignedUser?.name ?? 'Unassigned'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-      {totalPages > 1 ? (
-        <p className="pagination">
-          <button
-            type="button"
-            disabled={page === 0}
-            onClick={() => {
-              const next = page - 1;
-              setPage(next);
-              void load(next);
-            }}
-          >
-            Previous
-          </button>
-          <span>
-            Page {page + 1} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page + 1 >= totalPages}
-            onClick={() => {
-              const next = page + 1;
-              setPage(next);
-              void load(next);
-            }}
-          >
-            Next
-          </button>
-        </p>
+      {view === 'list' ? (
+        <>
+          <form className="filter-row" aria-label="Search leads" onSubmit={handleSearch}>
+            <label>
+              Search
+              <input
+                name="q"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Name, phone, email or number"
+              />
+            </label>
+            <label>
+              Stage
+              <select name="stageId" value={stageId} onChange={(e) => setStageId(e.target.value)}>
+                <option value="">All stages</option>
+                {stages.map((stage) => (
+                  <option key={stage.id} value={stage.id}>
+                    {stage.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Priority
+              <select
+                name="priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+              >
+                <option value="">All priorities</option>
+                {PRIORITIES.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                name="archived"
+                checked={archived}
+                onChange={(e) => setArchived(e.target.checked)}
+              />
+              Include archived
+            </label>
+            <button type="submit">Search</button>
+          </form>
+
+          {error ? <p className="error-message">{error}</p> : null}
+          {loading ? <p role="status">Loading leads…</p> : null}
+          {!loading && leads.length === 0 ? (
+            <p>No leads found. Change the filters or add a lead.</p>
+          ) : null}
+          {leads.length > 0 ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Stage</th>
+                  <th>Priority</th>
+                  <th>Assigned</th>
+                </tr>
+              </thead>
+              <tbody>
+                {leads.map((lead) => (
+                  <tr key={lead.id}>
+                    <td>{lead.leadNumber}</td>
+                    <td>
+                      <Link to={`/leads/${lead.id}`}>{lead.name}</Link>
+                    </td>
+                    <td>
+                      {lead.phone}
+                      {lead.doNotContact ? ' (do not contact)' : ''}
+                    </td>
+                    <td>{lead.stage.name}</td>
+                    <td>{lead.priority}</td>
+                    <td>{lead.assignedUser?.name ?? 'Unassigned'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {totalPages > 1 ? (
+            <p className="pagination">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => {
+                  const next = page - 1;
+                  setPage(next);
+                  void load(next);
+                }}
+              >
+                Previous
+              </button>
+              <span>
+                Page {page + 1} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages}
+                onClick={() => {
+                  const next = page + 1;
+                  setPage(next);
+                  void load(next);
+                }}
+              >
+                Next
+              </button>
+            </p>
+          ) : null}
+        </>
       ) : null}
     </section>
   );

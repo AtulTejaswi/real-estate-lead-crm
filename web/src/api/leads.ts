@@ -344,10 +344,14 @@ export async function logLeadContact(
   return (await response.json()) as ActivityView;
 }
 
-export async function addLeadNote(id: string, text: string): Promise<ActivityView> {
+export async function addLeadNote(
+  id: string,
+  text: string,
+  correctsActivityId?: string,
+): Promise<ActivityView> {
   const response = await apiFetch(`${API_BASE}/leads/${id}/notes`, {
     method: 'POST',
-    body: { text },
+    body: correctsActivityId ? { text, correctsActivityId } : { text },
   });
   if (!response.ok) throw new Error(await errorMessage(response));
   return (await response.json()) as ActivityView;

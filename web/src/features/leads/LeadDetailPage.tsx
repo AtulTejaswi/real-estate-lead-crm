@@ -55,6 +55,7 @@ export function LeadDetailPage() {
   const [outcome, setOutcome] = useState('');
   const [contactNote, setContactNote] = useState('');
   const [noteText, setNoteText] = useState('');
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const applyLead = (value: LeadResponse) => {
@@ -202,11 +203,15 @@ export function LeadDetailPage() {
 
   const handleNote = (e: React.FormEvent) => {
     e.preventDefault();
-    void run(async () => {
-      await addLeadNote(lead.id, noteText);
-      setNoteText('');
-      await loadActivities(lead.id);
-    }, 'Note added.');
+    void run(
+      async () => {
+        await addLeadNote(lead.id, noteText, correctingId ?? undefined);
+        setNoteText('');
+        setCorrectingId(null);
+        await loadActivities(lead.id);
+      },
+      correctingId ? 'Note corrected.' : 'Note added.',
+    );
   };
 
   return (
@@ -458,7 +463,7 @@ export function LeadDetailPage() {
         </button>
       </form>
 
-      <h2>Add note</h2>
+      <h2>{correctingId ? 'Correct note' : 'Add note'}</h2>
       <form className="form-stack" aria-label="Add note" onSubmit={handleNote}>
         <label>
           Note
@@ -469,9 +474,24 @@ export function LeadDetailPage() {
             required
           />
         </label>
+        {correctingId ? (
+          <p>The earlier note stays in the timeline. This adds a correction.</p>
+        ) : null}
         <button type="submit" disabled={submitting}>
-          Add note
+          {correctingId ? 'Save correction' : 'Add note'}
         </button>
+        {correctingId ? (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              setCorrectingId(null);
+              setNoteText('');
+            }}
+          >
+            Cancel correction
+          </button>
+        ) : null}
       </form>
 
       <h2>Timeline</h2>
@@ -484,6 +504,18 @@ export function LeadDetailPage() {
               <strong>{activity.type}</strong> {activity.summary} —{' '}
               {new Date(activity.occurredAt).toLocaleString()}
               {activity.actor ? ` by ${activity.actor.name}` : ''}
+              {activity.type === 'NOTE' || activity.type === 'NOTE_CORRECTED' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const original = activity.details.text;
+                    setNoteText(typeof original === 'string' ? original : activity.summary);
+                    setCorrectingId(activity.id);
+                  }}
+                >
+                  Correct note
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

@@ -358,6 +358,12 @@ class LeadHttpTest {
                 null);
         assertThat(reopened.statusCode()).as(reopened.body()).isEqualTo(200);
         assertThat(reopened.body()).contains("\"convertedAt\":null");
+        assertThat(count("SELECT count(*) FROM audit_event WHERE action = 'LEAD_REOPENED' AND entity_id = '" + leadId
+                        + "'"))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM audit_event WHERE action = 'LEAD_ASSIGNED' AND entity_id = '" + leadId
+                        + "'"))
+                .isEqualTo(1);
 
         HttpResponse<String> lostNoReason = call(
                 "POST",

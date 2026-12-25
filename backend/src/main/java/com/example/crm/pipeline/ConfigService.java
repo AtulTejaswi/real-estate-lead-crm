@@ -1,14 +1,18 @@
 package com.example.crm.pipeline;
 
+import com.example.crm.shared.audit.AuditEvent;
+import com.example.crm.shared.audit.AuditEventWriter;
 import com.example.crm.shared.id.Uuids;
 import com.example.crm.shared.web.ApiException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -21,9 +25,30 @@ public class ConfigService {
     private static final List<String> STAGE_CATEGORIES = List.of("OPEN", "WON", "LOST");
 
     private final JdbcTemplate jdbc;
+    private final AuditEventWriter auditEventWriter;
 
-    public ConfigService(JdbcTemplate jdbc) {
+    public ConfigService(JdbcTemplate jdbc, AuditEventWriter auditEventWriter) {
         this.jdbc = jdbc;
+        this.auditEventWriter = auditEventWriter;
+    }
+
+    private static String traceId() {
+        String traceId = MDC.get("traceId");
+        return traceId == null || traceId.isBlank() ? "no-trace" : traceId;
+    }
+
+    private void audit(Actor actor, String action, String entityType, UUID entityId, Map<String, Object> details) {
+        auditEventWriter.write(new AuditEvent(
+                actor.orgId(),
+                actor.userId(),
+                AuditEvent.ActorType.USER,
+                action,
+                entityType,
+                entityId,
+                null,
+                null,
+                traceId(),
+                details));
     }
 
     public record NamedItem(UUID id, String name, boolean active, int sortOrder) {}
@@ -123,6 +148,12 @@ public class ConfigService {
                 requiresLostReason,
                 actor.userId(),
                 actor.userId());
+        audit(
+                actor,
+                "STAGE_CREATED",
+                "pipeline_stage",
+                id,
+                Map.of("name", name, "category", category, "requiresLostReason", requiresLostReason));
         return loadStage(actor.orgId(), id);
     }
 
@@ -192,6 +223,14 @@ public class ConfigService {
         jdbc.update(
                 "UPDATE pipeline_stage SET " + String.join(", ", sets) + " WHERE organization_id = ? AND id = ?",
                 args.toArray());
+        Map<String, Object> details = new LinkedHashMap<>();
+        for (String key : List.of("name", "active", "requiresLostReason", "moveLeadsToStageId")) {
+            Object value = body.get(key);
+            if (value != null) {
+                details.put(key, value);
+            }
+        }
+        audit(actor, "STAGE_UPDATED", "pipeline_stage", stageId, details);
         return loadStage(actor.orgId(), stageId);
     }
 
@@ -236,6 +275,7 @@ public class ConfigService {
             throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "Stage holds leads. Move them before deleting it.");
         }
         jdbc.update("DELETE FROM pipeline_stage WHERE organization_id = ? AND id = ?", actor.orgId(), stageId);
+        audit(actor, "STAGE_DELETED", "pipeline_stage", stageId, Map.of("name", current.name()));
     }
 
     @Transactional
@@ -280,6 +320,7 @@ public class ConfigService {
                     actor.orgId(),
                     ids.get(i));
         }
+        audit(actor, "STAGES_REORDERED", "pipeline_stage", null, Map.of("count", ids.size()));
         return listStages(orgId, userId, true);
     }
 
@@ -370,6 +411,7 @@ public class ConfigService {
                 nextSort == null ? 0 : nextSort,
                 actor.userId(),
                 actor.userId());
+        audit(actor, list.name() + "_CREATED", list.table, id, Map.of("name", name));
         return loadNamed(actor.orgId(), list, id);
     }
 
@@ -410,6 +452,14 @@ public class ConfigService {
         jdbc.update(
                 "UPDATE " + list.table + " SET " + String.join(", ", sets) + " WHERE organization_id = ? AND id = ?",
                 args.toArray());
+        Map<String, Object> details = new LinkedHashMap<>();
+        for (String key : List.of("name", "active")) {
+            Object value = body.get(key);
+            if (value != null) {
+                details.put(key, value);
+            }
+        }
+        audit(actor, list.name() + "_UPDATED", list.table, id, details);
         return loadNamed(actor.orgId(), list, id);
     }
 
@@ -425,6 +475,7 @@ public class ConfigService {
             throw new ApiException(HttpStatus.CONFLICT, "CONFLICT", "Item is in use and cannot be deleted.");
         }
         jdbc.update("DELETE FROM " + list.table + " WHERE organization_id = ? AND id = ?", actor.orgId(), id);
+        audit(actor, list.name() + "_DELETED", list.table, id, Map.of("name", current.name()));
     }
 
     private boolean isInUse(UUID orgId, NamedList list, UUID id) {

@@ -836,6 +836,24 @@ public class LeadService {
                 assigneeId == null ? "Lead unassigned" : "Lead assigned",
                 details,
                 null);
+        Map<String, Object> auditDetails = new LinkedHashMap<>();
+        if (previousAssignee != null) {
+            auditDetails.put("fromUserId", previousAssignee.toString());
+        }
+        if (assigneeId != null) {
+            auditDetails.put("toUserId", assigneeId.toString());
+        }
+        auditEventWriter.write(new AuditEvent(
+                actor.orgId(),
+                actor.userId(),
+                ActorType.USER,
+                "LEAD_ASSIGNED",
+                "lead",
+                leadId,
+                null,
+                null,
+                traceId(),
+                auditDetails));
         return loadLead(actor.orgId(), leadId);
     }
 
@@ -962,6 +980,25 @@ public class LeadService {
                 "Stage changed to " + targetName,
                 details,
                 null);
+        if (closedMove) {
+            Map<String, Object> auditDetails = new LinkedHashMap<>();
+            auditDetails.put(
+                    "fromStageId",
+                    current.stage() == null ? null : current.stage().id().toString());
+            auditDetails.put("toStageId", stageId.toString());
+            auditDetails.put("reason", reason);
+            auditEventWriter.write(new AuditEvent(
+                    actor.orgId(),
+                    actor.userId(),
+                    ActorType.USER,
+                    "LEAD_REOPENED",
+                    "lead",
+                    leadId,
+                    null,
+                    null,
+                    traceId(),
+                    auditDetails));
+        }
         return loadLead(actor.orgId(), leadId);
     }
 

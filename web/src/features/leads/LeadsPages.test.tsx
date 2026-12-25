@@ -219,4 +219,145 @@ describe('Leads pages', () => {
     });
     expect(await screen.findByText('Lead saved.')).toBeInTheDocument();
   });
+
+  it('moves a lead on the board and asks for a lost reason when required', async () => {
+    const user = userEvent.setup();
+    setAccessToken('agent-token');
+    const wonStage = {
+      id: 'stage-won',
+      name: 'Converted',
+      category: 'WON',
+      sortOrder: 1,
+      active: true,
+      requiresLostReason: false,
+      leadCount: 0,
+    };
+    const lostStage = {
+      id: 'stage-lost',
+      name: 'Lost',
+      category: 'LOST',
+      sortOrder: 2,
+      active: true,
+      requiresLostReason: true,
+      leadCount: 0,
+    };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = urlOf(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/v1/me') return Promise.resolve(json({ id: 'user-1', name: 'Ravi' }));
+      if (url.startsWith('/api/v1/sources')) return Promise.resolve(json([source]));
+      if (url.startsWith('/api/v1/stages'))
+        return Promise.resolve(json([stage, wonStage, lostStage]));
+      if (url.startsWith('/api/v1/lost-reasons'))
+        return Promise.resolve(
+          json([{ id: 'reason-1', name: 'Budget', active: true, sortOrder: 0 }]),
+        );
+      if (url === '/api/v1/leads/lead-1/stage' && method === 'POST') {
+        return Promise.resolve(json({ ...leadDetail, stage: wonStage }));
+      }
+      if (url.startsWith('/api/v1/leads') && method === 'GET') {
+        return Promise.resolve(
+          json({
+            items: [leadSummary],
+            page: { page: 0, size: 100, totalElements: 1, totalPages: 1 },
+          }),
+        );
+      }
+      return Promise.resolve(json({}));
+    });
+
+    renderAt('/leads');
+    expect(await screen.findByText('Ravi Kumar')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    const newColumn = await screen.findByRole('region', { name: 'New column' });
+    expect(within(newColumn).getByText('Ravi Kumar')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Converted column' })).toBeInTheDocument();
+
+    await user.selectOptions(
+      within(newColumn).getByLabelText('Move Ravi Kumar to stage'),
+      'stage-won',
+    );
+    expect(await screen.findByText(/Moved Ravi Kumar to Converted/)).toBeInTheDocument();
+    const wonCall = fetchSpy.mock.calls.find(
+      ([input, init]) => urlOf(input) === '/api/v1/leads/lead-1/stage' && init?.method === 'POST',
+    );
+    expect(wonCall).toBeDefined();
+    expect((wonCall?.[1]?.headers as Record<string, string>)['If-Match']).toBe('"0"');
+    expect(JSON.parse(wonCall?.[1]?.body as string)).toMatchObject({ stageId: 'stage-won' });
+
+    const columnAfter = screen.getByRole('region', { name: 'New column' });
+    await user.selectOptions(
+      within(columnAfter).getByLabelText('Move Ravi Kumar to stage'),
+      'stage-lost',
+    );
+    const moveForm = screen.getByRole('form', { name: 'Move lead to Lost' });
+    await user.selectOptions(within(moveForm).getByLabelText('Lost reason'), 'reason-1');
+    await user.type(within(moveForm).getByLabelText('Lost reason note'), 'Too expensive');
+    await user.click(within(moveForm).getByRole('button', { name: 'Confirm move' }));
+
+    await waitFor(() => {
+      const lostCall = fetchSpy.mock.calls.find(
+        ([input, init]) =>
+          urlOf(input) === '/api/v1/leads/lead-1/stage' &&
+          init?.method === 'POST' &&
+          (init?.body as string).includes('stage-lost'),
+      );
+      expect(lostCall).toBeDefined();
+      expect(JSON.parse(lostCall?.[1]?.body as string)).toMatchObject({
+        stageId: 'stage-lost',
+        lostReasonId: 'reason-1',
+        lostReasonNote: 'Too expensive',
+      });
+    });
+  });
+
+  it('shows a conflict notice on the board card after a concurrent move', async () => {
+    const user = userEvent.setup();
+    setAccessToken('agent-token');
+    const wonStage = {
+      id: 'stage-won',
+      name: 'Converted',
+      category: 'WON',
+      sortOrder: 1,
+      active: true,
+      requiresLostReason: false,
+      leadCount: 0,
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = urlOf(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/v1/me') return Promise.resolve(json({ id: 'user-1', name: 'Ravi' }));
+      if (url.startsWith('/api/v1/sources')) return Promise.resolve(json([source]));
+      if (url.startsWith('/api/v1/stages')) return Promise.resolve(json([stage, wonStage]));
+      if (url.startsWith('/api/v1/lost-reasons')) return Promise.resolve(json([]));
+      if (url === '/api/v1/leads/lead-1/stage' && method === 'POST') {
+        return Promise.resolve(
+          json({ code: 'RECORD_CHANGED', detail: 'The record changed.' }, 412),
+        );
+      }
+      if (url.startsWith('/api/v1/leads') && method === 'GET') {
+        return Promise.resolve(
+          json({
+            items: [leadSummary],
+            page: { page: 0, size: 100, totalElements: 1, totalPages: 1 },
+          }),
+        );
+      }
+      return Promise.resolve(json({}));
+    });
+
+    renderAt('/leads');
+    expect(await screen.findByText('Ravi Kumar')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Board' }));
+    const newColumn = await screen.findByRole('region', { name: 'New column' });
+    await user.selectOptions(
+      within(newColumn).getByLabelText('Move Ravi Kumar to stage'),
+      'stage-won',
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/changed since you loaded/i);
+    expect(within(alert).getByRole('button', { name: 'Reload board' })).toBeInTheDocument();
+  });
 });

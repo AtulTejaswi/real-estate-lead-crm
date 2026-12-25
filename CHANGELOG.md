@@ -2,6 +2,15 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 4: Pipeline and timeline
+### Added (2026-12-25)
+- Web: Kanban lead board (`LeadBoard.tsx`) with a `View: Board | List` toggle on the Leads page. Columns are the active stages; cards show name and agent. Each card has a native, keyboard-accessible "Move to" select. Lost stages that require a reason ask for the lost reason and note; reopening a closed lead asks for a reason; a 412 shows a notice on the card with a reload button (PIPE-07).
+- Backend: audit events for `LEAD_ASSIGNED` (from and to user ids), `LEAD_REOPENED` (stages and reason), stage changes (`STAGE_CREATED`, `STAGE_UPDATED`, `STAGE_DELETED`, `STAGES_REORDERED`) and configuration list changes (`SOURCES_*`, `LOST_REASONS_*`, `TAGS_*`, `PROPERTY_TYPES_*` `_CREATED`, `_UPDATED`, `_DELETED`) (PIPE-06, ACT-03).
+- Web: `Correct note` on the lead detail timeline sends `correctsActivityId`; the API adds a `NOTE_CORRECTED` entry and keeps the earlier version (ACT-02).
+- Tests: board move, lost reason prompt and conflict notice in `LeadsPages.test.tsx`; audit assertions for assignment and reopen in `LeadHttpTest`.
+- Docs: `docs/phase-4/PHASE_4_REPORT.md`.
+- Not done: e2e journey 3 not run; follow-up and visit timeline entries come with Phase 5; mobile not verified locally.
+
 ## [Unreleased] - Phase 3: Leads
 ### Added (2026-12-25)
 - Backend: `V8__lead_phase3_completion.sql` adds configuration list tables (`lost_reason`, `tag`, `property_type`), stage `requires_lost_reason`, append-only `lead_activity`, `lead_stage_history`, `lead_assignment_history`, durable `idempotency_record`, search indexes, `lead_number_seq`, row-level security and grants. Duplicate email is now a warning (unique index dropped, LEAD-05).
