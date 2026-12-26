@@ -15,8 +15,9 @@ import { FollowUpsPage } from '../features/followups/FollowUpsPage';
 import { HomePage } from '../features/home/HomePage';
 import { ImportPage } from '../features/imports/ImportPage';
 import { VisitsPage } from '../features/visits/VisitsPage';
-import { PropertiesPage, ReportsPage, SettingsPage } from '../features/shell/ShellPages';
+import { PropertiesPage, SettingsPage } from '../features/shell/ShellPages';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
+import { ReportsPage } from '../features/reports/ReportsPage';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 

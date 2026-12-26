@@ -230,44 +230,6 @@ export function PropertiesPage() {
   );
 }
 
-export function ReportsPage() {
-  // Dummy static data - replace with real API calls once Phase 8 services are wired up.
-  const dummyData = [
-    { id: '1', name: 'Sales Pipeline', type: 'Chart', status: 'Active' },
-    { id: '2', name: 'Lead Conversion', type: 'Table', status: 'Pending' },
-    { id: '3', name: 'Retention Rate', type: 'Chart', status: 'Complete' },
-  ];
-
-  return (
-    <section className="page">
-      <h1>Reports</h1>
-      <p className="description">
-        Charts with table alternatives and drill-down lists will appear here.
-      </p>
-      <table>
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Type</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {dummyData.map((item) => (
-            <tr key={item.id}>
-              <td>{item.id}</td>
-              <td>{item.name}</td>
-              <td>{item.type}</td>
-              <td>{item.status}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
 export function SettingsPage() {
   return (
     <ShellPlaceholder

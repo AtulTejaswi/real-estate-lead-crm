@@ -6,7 +6,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 ---
 
-## 📊 Current Status (Phase 7 Backend & Mobile)
+## 📊 Current Status (Phase 8 Backend & Web)
 
 | Phase | Status | What was built |
 |-------|--------|----------------|
@@ -15,8 +15,9 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 | **Phase 4** | ✅ Done | Pipeline board (Kanban), audit events, settings |
 | **Phase 5** | ✅ Done | Follow-ups, site visits, in-app reminders, Home screen |
 | **Phase 6** | ✅ Done | Property records, lead→property links, file uploads with malware scan |
-| **Phase 7** | 🟡 Backend + mobile done | CSV import/export jobs, saved views, bulk actions, duplicate merge; web screens next |
-| **Phase 8+** | 🔜 Next | Reports, notifications, privacy/retention, advanced analytics |
+| **Phase 7** | ✅ Done | CSV import/export jobs, saved views, bulk actions, duplicate merge (mobile screens unverified locally) |
+| **Phase 8** | ✅ Done | Dashboard figures and reports (by stage, by source, monthly trend, conversion cohorts, agent performance) |
+| **Phase 9+** | 🔜 Next | Privacy/retention, settings, app version check, hardening, staging and release |
 
 ---
 
@@ -36,7 +37,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 - **Track activities** with a full audit trail
 - **Manage properties** with location, price, status, and linked leads
 - **Upload and download files** securely with expiring signed links
-- **Generate reports** (coming soon)
+- **Generate reports**: dashboard figures and tables by stage, by source, monthly trend, conversion cohorts and per-agent performance
 
 ### Key Features
 - **Multi-tenant**: Each real-estate business gets its own isolated data space
@@ -50,7 +51,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 11 migrations) |
+| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 12 migrations) |
 | `web/` | React 19 + Vite 8 + TypeScript 6 web console |
 | `mobile/` | Flutter 3.50.4 app (Riverpod, go_router, generated Dart API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -73,7 +74,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs Flyway migrations at start (11 migrations, schema phase 7)
+- The API container runs Flyway migrations at start (12 migrations, schema phase 8)
 - Services: PostgreSQL, SeaweedFS (storage), ClamAV (malware scan), API, Web (nginx)
 
 ---
@@ -168,6 +169,7 @@ Detailed documentation for each phase:
 | 5 | `docs/phase-5/PHASE_5_REPORT.md` | Follow-ups, site visits, reminders, Home screen |
 | 6 | _Pending write-up_ | Properties, file storage with malware scan |
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
+| 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 
 ---
 
@@ -221,9 +223,9 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 7 (Import, Export, Bulk Actions, Saved Views, Duplicate Merge)
-- **Schema version**: Migration 11, schema_phase `'7'`
-- **Backend tests**: 119 (including the 50,000-row import job)
-- **Web tests**: 36 (10 files)
+- **Current phase**: Phase 8 (Dashboard and Reports)
+- **Schema version**: Migration 12, schema_phase `'8'`
+- **Backend tests**: 123 (including the 50,000-row import job)
+- **Web tests**: 40 (12 files)
 - **Mobile**: Phase 7 screens added; Flutter/Dart not installed locally so mobile checks were not re-run
-- **E2E journeys**: 5 in the suite (1, 2, 3, 4, 7); not re-run in this local pass
+- **E2E journeys**: 6 in the suite (1, 2, 3, 4, 6, 7); not re-run in this local pass

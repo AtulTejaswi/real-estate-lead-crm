@@ -668,6 +668,26 @@ class ContractTest {
                 call("GET", "/api/v1/attachments/" + attachmentId + "/download-url", null, admin, null, null);
         assertValid(validator, "/attachments/{id}/download-url", "GET", deletedDownloadUrl, 409);
 
+        // Reports (Phase 8).
+        HttpResponse<String> reportDashboard = call("GET", "/api/v1/reports/dashboard", null, admin, null, null);
+        assertValid(validator, "/reports/dashboard", "GET", reportDashboard, 200);
+        HttpResponse<String> reportBySource = call("GET", "/api/v1/reports/by-source", null, manager, null, null);
+        assertValid(validator, "/reports/by-source", "GET", reportBySource, 200);
+        HttpResponse<String> reportByStage = call("GET", "/api/v1/reports/by-stage", null, admin, null, null);
+        assertValid(validator, "/reports/by-stage", "GET", reportByStage, 200);
+        HttpResponse<String> reportTrend = call("GET", "/api/v1/reports/trend", null, admin, null, null);
+        assertValid(validator, "/reports/trend", "GET", reportTrend, 200);
+        HttpResponse<String> reportConversion = call("GET", "/api/v1/reports/conversion", null, admin, null, null);
+        assertValid(validator, "/reports/conversion", "GET", reportConversion, 200);
+        HttpResponse<String> reportAgents = call("GET", "/api/v1/reports/agents", null, admin, null, null);
+        assertValid(validator, "/reports/agents", "GET", reportAgents, 200);
+        // Login and refresh rotate the token version, so read the current version for the agent token.
+        String agentToken =
+                jwtService.generateAccessToken(AGENT_ID, ORG_ID, "AGENT", tokenVersion(AGENT_ID), UUID.randomUUID());
+        HttpResponse<String> reportAgentsForbidden =
+                call("GET", "/api/v1/reports/agents", null, agentToken, null, null);
+        assertValid(validator, "/reports/agents", "GET", reportAgentsForbidden, 403);
+
         // Audit route and forbidden error shape.
         HttpResponse<String> audit = call("GET", "/api/v1/audit-events", null, admin, null, null);
         assertValid(validator, "/audit-events", "GET", audit, 200);
@@ -811,6 +831,20 @@ class ContractTest {
         try (Connection owner = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD);
                 Statement statement = owner.createStatement()) {
             statement.execute(sql);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private int tokenVersion(UUID userId) {
+        String sql = "SELECT token_version FROM user_account WHERE id = '" + userId + "'";
+        try (Connection owner = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD);
+                Statement statement = owner.createStatement();
+                java.sql.ResultSet rs = statement.executeQuery(sql)) {
+            if (!rs.next()) {
+                throw new IllegalStateException("User not found: " + userId);
+            }
+            return rs.getInt(1);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

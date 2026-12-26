@@ -96,6 +96,7 @@ public class SecurityConfig {
                                 "/api/v1/saved-views/**",
                                 "/api/v1/imports/**",
                                 "/api/v1/exports/**",
+                                "/api/v1/reports/**",
                                 "/api/v1/audit-events")
                         .authenticated()
                         .anyRequest()

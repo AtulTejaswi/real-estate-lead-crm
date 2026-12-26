@@ -726,8 +726,8 @@ public class ImportService {
                         + "email, location, property_type_id, budget_min, budget_max, currency, source_id, stage_id, "
                         + "status, assigned_user_id, priority, notes, requirement_bhk, requirement_area, purpose, "
                         + "possession_timeline, consent_status, consent_recorded_at, do_not_contact, tag_ids, "
-                        + "interested_property_ids, created_by, updated_by) "
-                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::uuid[],?,?,?)",
+                        + "interested_property_ids, created_by, updated_by, imported_at) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::uuid[],?,?,?, now())",
                 id,
                 orgId,
                 leadNumber,

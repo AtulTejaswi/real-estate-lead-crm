@@ -2,6 +2,15 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 8: Dashboard and reports
+### Added (2026-12-26)
+- Backend: `V12__reports.sql` adds `lead.imported_at` and a partial index and sets schema phase 8 (no new tables; 27 RLS tables). `ImportService` sets `imported_at = now()` on imported leads so REP-02 shows imported leads separately.
+- Backend: `report/ReportService` + `ReportController` (REP-01..REP-10): `GET /reports/dashboard`, `/reports/by-source`, `/reports/by-stage`, `/reports/trend`, `/reports/conversion` and `/reports/agents` (Agent 403). Every figure uses the viewer's scope (Admin all; Manager team and unassigned leads, tasks/visits also by assignee or agent in the team; Agent own), the organisation timezone and excludes archived and merged leads. Period defaults to the first day of the current month through today; bad dates or `from` after `to` give 400 `VALIDATION_FAILED`.
+- Backend tests: `ReportHttpTest` (4 tests with hand-calculated fixtures: dashboard, Manager/Agent scope, stage/source/trend/conversion, agent report); `AuthorizationMatrixTest`, `ContractTest` (incl. Agent 403 on `/reports/agents`), `FlywayMigrationTest` (12 migrations, phase 8) updated. Backend `verify`: 123 tests, 0 skipped.
+- Web: `web/src/api/reports.ts`; real `/reports` page (`web/src/features/reports/ReportsPage.tsx`) replacing the placeholder: period filter, dashboard figures with drill-down links to Leads, Follow-ups and Visits, and tables for by stage, by source, monthly trend, conversion cohorts and agent performance; Agent sees the restricted message for agent performance. 2 new tests in `ReportsPage.test.tsx` (40 web tests in 12 files).
+- Docs: `docs/phase-8/PHASE_8_REPORT.md`, README status.
+- Not done: graphical charts (tables only); report drill-down filters are not read from the URL by list pages; query plans not measured; Playwright reports journey not added; mobile has no report screens.
+
 ## [Unreleased] - Phase 7: Import, export, bulk actions, saved views and duplicate merge
 ### Added (2026-12-25)
 - Backend: `V11__phase7_import_export_bulk.sql` adds `saved_view`, `import_job`, `import_row_error` and `export_job` with row-level security and grants (27 tenant tables, schema phase 7), lead merge columns (`merged_into_lead_id`, `merged_at`), `IMPORT_JOB` attachment parent type and the `app.lookup_pending_import_jobs()` / `app.lookup_pending_export_jobs()` functions for job restart. Merged leads are hidden from list, get and duplicate checks.

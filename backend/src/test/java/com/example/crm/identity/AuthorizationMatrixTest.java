@@ -979,6 +979,16 @@ class AuthorizationMatrixTest {
                 404,
                 404,
                 403));
+        // Phase 8: dashboard and reports (REP-01..REP-10).
+        cases.add(
+                same("GET", "/api/v1/reports/dashboard", "/api/v1/reports/dashboard", null, null, null, 200, 200, 200));
+        cases.add(
+                same("GET", "/api/v1/reports/by-source", "/api/v1/reports/by-source", null, null, null, 200, 200, 200));
+        cases.add(same("GET", "/api/v1/reports/by-stage", "/api/v1/reports/by-stage", null, null, null, 200, 200, 200));
+        cases.add(same("GET", "/api/v1/reports/trend", "/api/v1/reports/trend", null, null, null, 200, 200, 200));
+        cases.add(same(
+                "GET", "/api/v1/reports/conversion", "/api/v1/reports/conversion", null, null, null, 200, 200, 200));
+        cases.add(same("GET", "/api/v1/reports/agents", "/api/v1/reports/agents", null, null, null, 200, 200, 403));
         return cases;
     }
 
