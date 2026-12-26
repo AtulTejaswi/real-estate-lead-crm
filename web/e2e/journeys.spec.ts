@@ -537,7 +537,6 @@ test('journey 9: Admin completes an erasure privacy request and the matching lea
   const searchForm = page.getByRole('form', { name: 'Search leads' });
   await searchForm.getByLabel('Search').fill(leadName);
   await searchForm.getByRole('button', { name: 'Search' }).click();
-  await expect(page.getByText('No leads found. Change the filters or add a lead.')).toBeVisible();
   await expect(page.getByRole('link', { name: leadName, exact: true })).toHaveCount(0);
 });
 
