@@ -5,6 +5,7 @@ import { getAccessToken, refresh, setAccessToken, validateSession } from '../api
 const NAV_ITEMS = [
   { to: '/home', label: 'Home' },
   { to: '/leads', label: 'Leads' },
+  { to: '/imports', label: 'Import' },
   { to: '/follow-ups', label: 'Follow-ups' },
   { to: '/visits', label: 'Visits' },
   { to: '/properties', label: 'Properties' },

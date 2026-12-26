@@ -13,8 +13,10 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Backend shared: `shared/csv/CsvFiles` (RFC 4180 parser, formula neutralisation, UTF-8/UTF-16 BOM and windows-1252 fallback decoder) and `shared/jobs/JobConfig` (`crmJobExecutor`).
 - Backend tests: `CsvFilesTest` and `ExportImportHttpTest` (formula injection, signed expiring link, audit events, idempotency, tenant isolation, import validation and error file, resume from last processed row, and the 50,000-row background import); matrix, migration, RLS and tenant isolation gates updated. Backend `verify` now runs 119 tests.
 - Mobile: Phase 7 screens for bulk actions, saved views, CSV export, CSV import and duplicate merge (`8bf8882`). Flutter/Dart are not installed locally, so mobile checks were not re-run.
+- Web: `web/src/api/phase7.ts` (saved views, bulk actions, merge, exports, imports); Leads page saved views, bulk action form with checkboxes, Export CSV with signed download link, and duplicate merge for two selected leads; new Import page (`/imports`) with upload, column mapping, validation preview, commit, live progress and error file download; 2 new tests in `Phase7Pages.test.tsx` (38 web tests in 11 files).
+- E2E: Playwright journey 6 (CSV import with good, bad and duplicate rows) added to `web/e2e/journeys.spec.ts`; not run locally in this session.
 - Docs: `docs/phase-7/PHASE_7_REPORT.md`.
-- Not done: Web screens for Phase 7, Playwright journeys for Phase 7.
+- Not done: Playwright journey 6 not run in this session; mobile verification locally.
 ### Fixed (2026-12-25)
 - Import commit now inserts good rows directly inside batches of 250 with a per-row savepoint, updating `last_processed_row` per committed batch. The 50,000-row test that previously exceeded its 45-minute timeout and failed during teardown now completes in about 3 minutes locally.
 - Removed the duplicate parallel Phase 7 backend/migration and placeholder web pages from `0d852a4`/`e909829` so the canonical `V11__phase7_import_export_bulk.sql` schema, RLS gates and OpenAPI contract (80 paths / 110 operations) are the single source of truth.

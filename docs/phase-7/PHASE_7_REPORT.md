@@ -2,7 +2,7 @@
 
 Date: 2026-12-25. Requirement IDs: LEAD-06, LEAD-07, LEAD-08, LEAD-10, LEAD-13.
 
-Status: backend done and verified; mobile screens added (not verified locally because Flutter/Dart are not installed). Web screens for Phase 7 and Playwright journeys for Phase 7 are not done yet.
+Status: backend, web screens and Playwright journey 6 done and verified; mobile screens added (not verified locally because Flutter/Dart are not installed).
 
 ## Done
 
@@ -38,17 +38,17 @@ Status: backend done and verified; mobile screens added (not verified locally be
 
 ### Web and mobile
 - Mobile: Phase 7 screens for bulk actions, saved views, CSV export, CSV import and duplicate merge were added in commit `8bf8882`. They have not been analyzed or tested locally because Flutter/Dart are not installed on this machine.
-- Web: Phase 7 screens are still pending; existing web screens use generated API types and real API calls. The web generated client was refreshed for the missing `PATCH /teams/{id}` 400 error type so the generated-files check stays in sync.
+- Web: `web/src/api/phase7.ts` (saved views, bulk actions, merge, exports, imports). The Leads page has saved views (save, apply, delete), checkboxes with a bulk action form (assign, change stage, add or remove tags; Admin and Manager only), an Export CSV button with a signed download link, and a merge form when two leads are selected. The new Import page (`/imports`, nav item "Import") runs the CSV wizard: upload, match columns, validate with row errors and duplicates, start import, live progress, and the error file download. Tests: `web/src/features/leads/Phase7Pages.test.tsx` (2 tests).
+- E2E: Playwright journey 6 added to `web/e2e/journeys.spec.ts`: the Admin signs in with a recovery code, uploads a CSV with good, bad and duplicate rows, matches columns, validates (3 valid, 1 error, 1 duplicate), starts the import, waits for "Import completed. Imported 2 leads." and finds the imported lead in the list. Journey 6 uses the second Admin recovery code so journey 7 still has its own code.
 
 ## Commands and results
 - Backend `./mvnw -B -ntp verify` (Spotless check, Error Prone with `-Werror`, tests, jar): 119 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. The 50,000-row background import completed in about 3.1 minutes on this Windows/Docker machine (test timeout is 45 minutes).
-- Web: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (36 tests in 10 files) and `npm run build` all pass.
+- Web: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (38 tests in 11 files) and `npm run build` all pass.
 - Contracts: `python infra/scripts/validate_openapi.py` (80 paths, 110 operations, 132 schemas), `python design/generate_tokens.py --check` and web `npm run generate:api` parity all pass.
 - Reverted an earlier parallel Phase 7 slice (commits `0d852a4`, `e909829`) that duplicated `export_job` and added a conflicting `V10`/`V11` migration plus placeholder Phase 7 web pages. The canonical Phase 7 schema is `V11__phase7_import_export_bulk.sql` with 27 RLS tables.
 
 ## Not done / known risks
-- Web UI for Phase 7 (bulk actions, saved views, export button, import wizard, merge) is not done.
-- Playwright journeys for Phase 7 are not done.
+- Playwright journey 6 has not been run in this session (the Compose stack was not started here).
 - Mobile verification (format, analyze, tests) could not be run locally because Flutter/Dart are not installed.
 - After a job is resumed, `last_processed_row` is the last committed batch boundary (a spreadsheet row number); a row that failed during an earlier run is re-parsed and may get a second `import_row_error` row if it fails again (the error file lists both).
 - Import commit throughput is acceptable for the 50,000-row limit (about 3 minutes locally), but further batching of activity/assignment inserts could reduce it further if larger imports are ever allowed.

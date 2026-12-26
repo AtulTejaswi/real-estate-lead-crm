@@ -324,6 +324,87 @@ test('journey 4: lead is marked Lost with a lost reason and a Manager reopens it
   await managerContext.close();
 });
 
+test('journey 6: CSV import keeps good rows, reports bad rows and skips duplicates', async ({
+  page,
+}) => {
+  const recoveryCode = adminRecoveryCodes[1];
+  if (!recoveryCode) {
+    throw new Error('Journey 1 must run first and capture the Admin recovery codes');
+  }
+  const dupLeadName = `Import Dup ${RUN}`;
+  const dupPhone = uniquePhone();
+  const goodName = `Import Good ${RUN}`;
+  const secondName = `Import Second ${RUN}`;
+  const goodPhone = uniquePhone();
+  const secondPhone = uniquePhone();
+
+  // The Admin signs in with a recovery code and adds one lead so the CSV can have a duplicate.
+  await page.goto('/sign-in');
+  await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Two-factor verification' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill(recoveryCode);
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await addLead(page, dupLeadName, dupPhone);
+
+  await goTo(page, 'Import');
+  await expect(page.getByRole('heading', { level: 1, name: 'Import leads' })).toBeVisible();
+  const csv = [
+    'name,phone,email,location',
+    `${goodName},${goodPhone},good-${RUN}@acme-e2e.com,Pune`,
+    `Bad Row ${RUN},123,,Pune`,
+    `Dup Row ${RUN},${dupPhone},,Pune`,
+    `${secondName},${secondPhone},,Mumbai`,
+  ].join('\n');
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'leads.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv),
+  });
+  await page
+    .getByRole('form', { name: 'Upload CSV' })
+    .getByRole('button', { name: 'Upload CSV' })
+    .click();
+  await expect(status(page, 'CSV uploaded')).toBeVisible();
+
+  const mappingForm = page.getByRole('form', { name: 'Map columns' });
+  await expect(mappingForm.getByLabel('Column name')).toHaveValue('name');
+  await expect(mappingForm.getByLabel('Column phone')).toHaveValue('phone');
+  await mappingForm.getByRole('button', { name: 'Save mapping' }).click();
+  await expect(status(page, 'Column mapping saved.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Validate rows' }).click();
+  await expect(status(page, 'Rows validated.')).toBeVisible();
+  const result = page.getByLabel('Validation result');
+  await expect(result).toContainText('Valid rows: 3');
+  await expect(result).toContainText('error rows: 1');
+  await expect(result).toContainText('duplicate rows: 1');
+  await expect(page.getByRole('list', { name: 'Row errors' })).toContainText('Row 3');
+  await expect(page.getByRole('list', { name: 'Duplicate rows' })).toContainText('Row 4');
+
+  await page
+    .getByRole('form', { name: 'Start import' })
+    .getByRole('button', { name: 'Start import' })
+    .click();
+  await expect(status(page, 'Import completed. Imported 2 leads.')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'Download error file' })).toBeVisible();
+
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await page.getByRole('form', { name: 'Search leads' }).getByLabel('Search').fill(goodName);
+  await page
+    .getByRole('form', { name: 'Search leads' })
+    .getByRole('button', { name: 'Search' })
+    .click();
+  await expect(page.getByRole('link', { name: goodName, exact: true })).toBeVisible();
+});
+
 test('journey 7: a deactivated user is cut off on the web', async ({ browser }) => {
   const [recoveryCode] = adminRecoveryCodes;
   if (!recoveryCode) {
