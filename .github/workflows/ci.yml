@@ -17,7 +17,7 @@ jobs:
   backend:
     name: Backend - format, Error Prone, tests, migration, package
     # Release tags run the security and release jobs only.
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,7 +33,7 @@ jobs:
 
   web:
     name: Web - format, lint, types, tests, build
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -64,7 +64,7 @@ jobs:
 
   mobile:
     name: Mobile - format, analyze, tests
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -89,7 +89,7 @@ jobs:
 
   e2e:
     name: E2E - Playwright journeys 1, 2, 3, 4 and 7 on Compose stack
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -118,7 +118,7 @@ jobs:
 
   generated:
     name: Contracts, design tokens and generated clients are in sync
-    if: github.event_name != 'push' || github.ref_type != 'tag'
+    if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
