@@ -114,6 +114,13 @@
       <version>3.0.0</version>
       <scope>test</scope>
     </dependency>
+    <!-- Force transitive guava (via swagger-core) to a non-vulnerable version (GHSA-xxph-c9ww-hj94). -->
+    <dependency>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
+      <version>33.7.2-android</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
