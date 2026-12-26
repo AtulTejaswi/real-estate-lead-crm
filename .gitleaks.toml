@@ -10,9 +10,19 @@ useDefault = true
 [[allowlists]]
 description = "Test-only base64 keys in SecretCipherTest"
 targetRules = ["generic-api-key"]
+condition = "AND"
 paths = ['''backend/src/test/java/com/example/crm/identity/SecretCipherTest\.java''']
+regexes = [
+  '''MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=''',
+  '''YW5vdGhlci0zMi1ieXRlLWtleS1mb3ItdGVzdHMhISE=''',
+  '''YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=''',
+]
 
 [[allowlists]]
 description = "Test-only attachment key in AttachmentHttpTest"
 targetRules = ["generic-api-key"]
+condition = "AND"
 paths = ['''backend/src/test/java/com/example/crm/file/AttachmentHttpTest\.java''']
+regexes = [
+  '''attachment-key-logo-0001''',
+]
