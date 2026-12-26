@@ -25,7 +25,9 @@ class _FakeAdapter implements HttpClientAdapter {
 }
 
 void main() {
-  testWidgets('forgot password shows the same message after a request', (tester) async {
+  testWidgets('forgot password shows the same message after a request', (
+    tester,
+  ) async {
     RequestOptions? captured;
     final adapter = _FakeAdapter((options) async {
       captured = options;
@@ -46,7 +48,10 @@ void main() {
     await tester.tap(find.text('Send reset link'));
     await tester.pumpAndSettle();
 
-    expect(find.text('If an account exists, we sent instructions.'), findsOneWidget);
+    expect(
+      find.text('If an account exists, we sent instructions.'),
+      findsOneWidget,
+    );
     expect(captured?.path, '/auth/password/forgot');
     expect(jsonDecode(jsonEncode(captured?.data)), {
       'organizationSlug': 'acme-realty',
@@ -54,11 +59,11 @@ void main() {
     });
   });
 
-  testWidgets('change password rejects a password that is too short', (tester) async {
+  testWidgets('change password rejects a password that is too short', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: ChangePasswordScreen()),
-      ),
+      const ProviderScope(child: MaterialApp(home: ChangePasswordScreen())),
     );
 
     final fields = find.byType(TextField);
@@ -69,14 +74,17 @@ void main() {
     await tester.tap(find.widgetWithText(ElevatedButton, 'Change password'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('between 12 and 128 characters'), findsOneWidget);
+    expect(
+      find.textContaining('between 12 and 128 characters'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('change password rejects mismatched confirmation', (tester) async {
+  testWidgets('change password rejects mismatched confirmation', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(home: ChangePasswordScreen()),
-      ),
+      const ProviderScope(child: MaterialApp(home: ChangePasswordScreen())),
     );
 
     final fields = find.byType(TextField);

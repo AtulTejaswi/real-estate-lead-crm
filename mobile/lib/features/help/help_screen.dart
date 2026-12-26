@@ -52,10 +52,15 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
 
   Future<void> _load() async {
     try {
-      final response = await ref.read(dioProvider).get<Map<String, dynamic>>(
-        '/app-config',
-        queryParameters: {'platform': _platformName(), 'version': appVersion},
-      );
+      final response = await ref
+          .read(dioProvider)
+          .get<Map<String, dynamic>>(
+            '/app-config',
+            queryParameters: {
+              'platform': _platformName(),
+              'version': appVersion,
+            },
+          );
       final data = response.data ?? const <String, dynamic>{};
       final updateMessage = data['updateMessage'];
       final supportContact = data['supportContact'];
@@ -93,10 +98,12 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
     });
     try {
       final reason = _reason.text.trim();
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/me/deletion-request',
-        data: {if (reason.isNotEmpty) 'reason': reason},
-      );
+      await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/me/deletion-request',
+            data: {if (reason.isNotEmpty) 'reason': reason},
+          );
       if (!mounted) return;
       setState(() {
         _submitting = false;
@@ -182,10 +189,7 @@ class _HelpScreenState extends ConsumerState<HelpScreen> {
             ),
           ],
           const SizedBox(height: 8),
-          Text(
-            'App version $appVersion',
-            style: theme.textTheme.bodySmall,
-          ),
+          Text('App version $appVersion', style: theme.textTheme.bodySmall),
         ],
       ),
     );

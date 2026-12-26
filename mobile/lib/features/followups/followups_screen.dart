@@ -30,10 +30,36 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
   String? _error;
   String? _notice;
 
+  // Dialog controllers live as long as the screen. Disposing them right after showDialog()
+  // returns can race the dialog's exit animation ("used after being disposed").
+  final TextEditingController _outcomeController = TextEditingController();
+  final TextEditingController _nextDueController = TextEditingController();
+  final ValueNotifier<String> _nextType = ValueNotifier<String>('CALL');
+  final TextEditingController _rescheduleDueController =
+      TextEditingController();
+  final TextEditingController _cancelReasonController = TextEditingController();
+  final TextEditingController _newDueController = TextEditingController();
+  final TextEditingController _newNotesController = TextEditingController();
+
+  static String _defaultDue(int days) =>
+      DateTime.now().add(Duration(days: days)).toUtc().toIso8601String();
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _outcomeController.dispose();
+    _nextDueController.dispose();
+    _nextType.dispose();
+    _rescheduleDueController.dispose();
+    _cancelReasonController.dispose();
+    _newDueController.dispose();
+    _newNotesController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -82,14 +108,9 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
   }
 
   Future<void> _complete(Map<String, dynamic> task) async {
-    final outcomeController = TextEditingController();
-    final nextType = ValueNotifier<String>('CALL');
-    final nextDueController = TextEditingController(
-      text: DateTime.now()
-          .add(const Duration(days: 1))
-          .toUtc()
-          .toIso8601String(),
-    );
+    _outcomeController.clear();
+    _nextType.value = 'CALL';
+    _nextDueController.text = _defaultDue(1);
     var scheduleNext = false;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -101,7 +122,7 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
-                  controller: outcomeController,
+                  controller: _outcomeController,
                   decoration: const InputDecoration(labelText: 'Outcome'),
                 ),
                 CheckboxListTile(
@@ -113,23 +134,28 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
                 ),
                 if (scheduleNext) ...[
                   ValueListenableBuilder<String>(
-                    valueListenable: nextType,
-                    builder: (context, value, _) => DropdownButtonFormField<String>(
-                      initialValue: value,
-                      decoration: const InputDecoration(labelText: 'Next type'),
-                      items: _taskTypes
-                          .map(
-                            (type) =>
-                                DropdownMenuItem(value: type, child: Text(type)),
-                          )
-                          .toList(),
-                      onChanged: (selected) {
-                        if (selected != null) nextType.value = selected;
-                      },
-                    ),
+                    valueListenable: _nextType,
+                    builder: (context, value, _) =>
+                        DropdownButtonFormField<String>(
+                          initialValue: value,
+                          decoration: const InputDecoration(
+                            labelText: 'Next type',
+                          ),
+                          items: _taskTypes
+                              .map(
+                                (type) => DropdownMenuItem(
+                                  value: type,
+                                  child: Text(type),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (selected) {
+                            if (selected != null) _nextType.value = selected;
+                          },
+                        ),
                   ),
                   TextField(
-                    controller: nextDueController,
+                    controller: _nextDueController,
                     decoration: const InputDecoration(
                       labelText: 'Next due (ISO time)',
                     ),
@@ -151,12 +177,9 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
         ),
       ),
     );
-    final outcome = outcomeController.text.trim();
-    final nextDue = nextDueController.text.trim();
-    final nextTypeValue = nextType.value;
-    outcomeController.dispose();
-    nextDueController.dispose();
-    nextType.dispose();
+    final outcome = _outcomeController.text.trim();
+    final nextDue = _nextDueController.text.trim();
+    final nextTypeValue = _nextType.value;
     if (confirmed != true) return;
     if (outcome.isEmpty) {
       setState(() => _error = 'Outcome is required to complete a follow-up.');
@@ -201,18 +224,13 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
   }
 
   Future<void> _reschedule(Map<String, dynamic> task) async {
-    final dueController = TextEditingController(
-      text: DateTime.now()
-          .add(const Duration(days: 1))
-          .toUtc()
-          .toIso8601String(),
-    );
+    _rescheduleDueController.text = _defaultDue(1);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Reschedule follow-up'),
         content: TextField(
-          controller: dueController,
+          controller: _rescheduleDueController,
           decoration: const InputDecoration(labelText: 'New due (ISO time)'),
         ),
         actions: [
@@ -227,8 +245,7 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
         ],
       ),
     );
-    final dueAt = dueController.text.trim();
-    dueController.dispose();
+    final dueAt = _rescheduleDueController.text.trim();
     if (confirmed != true || dueAt.isEmpty) return;
     setState(() {
       _busy = true;
@@ -260,13 +277,13 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
   }
 
   Future<void> _cancel(Map<String, dynamic> task) async {
-    final reasonController = TextEditingController();
+    _cancelReasonController.clear();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Cancel follow-up'),
         content: TextField(
-          controller: reasonController,
+          controller: _cancelReasonController,
           decoration: const InputDecoration(labelText: 'Reason'),
         ),
         actions: [
@@ -281,8 +298,7 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
         ],
       ),
     );
-    final reason = reasonController.text.trim();
-    reasonController.dispose();
+    final reason = _cancelReasonController.text.trim();
     if (confirmed != true) return;
     if (reason.isEmpty) {
       setState(() => _error = 'Reason is required to cancel a follow-up.');
@@ -320,10 +336,7 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
   Future<void> _scheduleNew() async {
     final leadsResponse = await ref
         .read(dioProvider)
-        .get<Map<String, dynamic>>(
-          '/leads',
-          queryParameters: {'size': 100},
-        );
+        .get<Map<String, dynamic>>('/leads', queryParameters: {'size': 100});
     final leadData = leadsResponse.data ?? const <String, dynamic>{};
     final rawLeads = leadData['items'];
     final leads = rawLeads is List
@@ -336,13 +349,8 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
     }
     var leadId = '${leads.first['id']}';
     var type = 'CALL';
-    final dueController = TextEditingController(
-      text: DateTime.now()
-          .add(const Duration(days: 1))
-          .toUtc()
-          .toIso8601String(),
-    );
-    final notesController = TextEditingController();
+    _newDueController.text = _defaultDue(1);
+    _newNotesController.clear();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -383,11 +391,13 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
                   },
                 ),
                 TextField(
-                  controller: dueController,
-                  decoration: const InputDecoration(labelText: 'Due (ISO time)'),
+                  controller: _newDueController,
+                  decoration: const InputDecoration(
+                    labelText: 'Due (ISO time)',
+                  ),
                 ),
                 TextField(
-                  controller: notesController,
+                  controller: _newNotesController,
                   decoration: const InputDecoration(labelText: 'Notes'),
                 ),
               ],
@@ -406,10 +416,8 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
         ),
       ),
     );
-    final dueAt = dueController.text.trim();
-    final notes = notesController.text.trim();
-    dueController.dispose();
-    notesController.dispose();
+    final dueAt = _newDueController.text.trim();
+    final notes = _newNotesController.text.trim();
     if (confirmed != true) return;
     setState(() {
       _busy = true;
@@ -497,21 +505,17 @@ class _FollowUpsScreenState extends ConsumerState<FollowUpsScreen> {
             ),
           ),
         if (_notice != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(_notice!),
-          ),
+          Padding(padding: const EdgeInsets.all(16), child: Text(_notice!)),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : _tasks.isEmpty
-              ? const Center(
-                  child: Text('No follow-ups in this view.'),
-                )
+              ? const Center(child: Text('No follow-ups in this view.'))
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: _tasks.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final task = _tasks[index];
                     final lead = task['lead'];

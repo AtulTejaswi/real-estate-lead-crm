@@ -58,12 +58,7 @@ void main() {
       if (options.path == '/leads') {
         return _json({
           'items': [_leadSummary()],
-          'page': {
-            'page': 0,
-            'size': 50,
-            'totalElements': 1,
-            'totalPages': 1,
-          },
+          'page': {'page': 0, 'size': 50, 'totalElements': 1, 'totalPages': 1},
         });
       }
       return _json({});
@@ -115,9 +110,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [dioProvider.overrideWithValue(createDio(adapter: adapter))],
-        child: const MaterialApp(
-          home: LeadDetailScreen(leadId: 'lead-1'),
-        ),
+        child: const MaterialApp(home: LeadDetailScreen(leadId: 'lead-1')),
       ),
     );
     await tester.pumpAndSettle();

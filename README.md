@@ -104,9 +104,9 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Item | Status | What it means for the business |
 |------|--------|--------------------------------|
-| **Phase 10: hardening, staging and release** | Started (local part and code follow-ups done) | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan, mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
-| **Mobile app checks** | Not verified on this machine | Flutter and Dart are not installed here. The mobile code and its tests exist, including the Phase 9 help screen, but they were not compiled or run locally |
-| **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test only, and that test was not run here |
+| **Phase 10: hardening, staging and release** | Local part complete; external items open | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan, mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
+| **Mobile app checks** | Code checks pass locally; device checks open | Flutter 3.50.4 and Dart 3.14.4 run the format check, analyze and 22 tests locally. The app is not yet built, signed or tested on real Android and iOS devices |
+| **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test that now passes locally, but not by a browser journey |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
 | **Retention job run** | Tested directly, not by the clock | The daily clean-up was tested by calling it directly. It was not tested by waiting for the daily schedule to fire |
 | **Round-robin scope setting** | Saved only | The setting is stored and validated, but lead assignment behaviour was not changed in Phase 9 |
@@ -194,7 +194,7 @@ flutter test
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-> **Note:** Flutter is not installed on this machine. Mobile code exists but is unverified locally.
+> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (22 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
 
 ### Phase 10 Local Hardening Checks
 
@@ -221,7 +221,7 @@ Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-a
 bash infra/scripts/run-e2e.sh
 ```
 
-The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 9 journeys. It removes the stack and its data when it ends.
+The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 9 journeys. It removes the stack and its data when it ends. If Chromium is missing, run `cd web && npx playwright install chromium` once. On a slow or offline network, run `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` to use the virus signatures baked into the scanner image.
 
 ---
 
@@ -268,7 +268,7 @@ Detailed write-ups for each phase:
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 | 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
-| 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, MFA key rotation, staging config, hardening runbooks, human/outside-tester list (in progress) |
+| 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, MFA key rotation, staging config, hardening runbooks, human/outside-tester list (local part complete; external items open) |
 | 11 | `docs/phase-11/PHASE_11_PLAN.md` | Staging, UAT and beta plan (needs hosting and pilot users) |
 | 12 | `docs/phase-12/RELEASE_CHECKLIST.md` | Release gate, production deploy, store release checklist |
 | 13 | `docs/phase-13/LAUNCH_PLAN.md` | Commercial launch, onboarding, exit and support plan |

@@ -6,8 +6,9 @@ export default defineConfig({
   workers: 1,
   // Journeys share one database and run in serial order; a retry would replay stale state.
   retries: 0,
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
+  // Generous limits: the full Compose stack plus virus scanner runs on one small machine.
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
   reporter: [['list']],
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',

@@ -35,11 +35,13 @@ class _MergeLeadsScreenState extends ConsumerState<MergeLeadsScreen> {
     });
     try {
       final key = 'merge-${Random().nextInt(1 << 30)}';
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/leads/${_sourceController.text.trim()}/merge',
-        data: {'survivorId': _survivorController.text.trim()},
-        options: Options(headers: {'Idempotency-Key': key}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/leads/${_sourceController.text.trim()}/merge',
+            data: {'survivorId': _survivorController.text.trim()},
+            options: Options(headers: {'Idempotency-Key': key}),
+          );
       if (!mounted) return;
       setState(() {
         _notice = 'Merged. Survivor: ${response.data?['id']}';
@@ -71,7 +73,9 @@ class _MergeLeadsScreenState extends ConsumerState<MergeLeadsScreen> {
         children: [
           TextField(
             controller: _sourceController,
-            decoration: const InputDecoration(labelText: 'Source lead ID (will be archived)'),
+            decoration: const InputDecoration(
+              labelText: 'Source lead ID (will be archived)',
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -85,11 +89,17 @@ class _MergeLeadsScreenState extends ConsumerState<MergeLeadsScreen> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           if (_notice != null) ...[
             const SizedBox(height: 12),
-            Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            Text(
+              _notice!,
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
           ],
         ],
       ),

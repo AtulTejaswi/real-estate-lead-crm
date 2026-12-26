@@ -33,11 +33,13 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
       } else {
         payload['code'] = _codeController.text.trim();
       }
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/auth/mfa/verify',
-        data: payload,
-        options: Options(headers: {'X-Client-Type': 'mobile'}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/auth/mfa/verify',
+            data: payload,
+            options: Options(headers: {'X-Client-Type': 'mobile'}),
+          );
       final accessToken = response.data?['accessToken'];
       if (accessToken is String && accessToken.isNotEmpty) {
         await writeStoredToken(accessTokenKey, accessToken);
@@ -83,7 +85,9 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Enter the 6-digit code from your authenticator app, or use a recovery code.'),
+          const Text(
+            'Enter the 6-digit code from your authenticator app, or use a recovery code.',
+          ),
           const SizedBox(height: 16),
           if (_useRecovery)
             TextField(
@@ -93,28 +97,34 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
           else
             TextField(
               controller: _codeController,
-              decoration: const InputDecoration(labelText: 'Authentication code'),
+              decoration: const InputDecoration(
+                labelText: 'Authentication code',
+              ),
               keyboardType: TextInputType.number,
               maxLength: 6,
             ),
           const SizedBox(height: 16),
           _submitting
               ? const Center(child: CircularProgressIndicator())
-              : ElevatedButton(
-                  onPressed: _verify,
-                  child: const Text('Verify'),
-                ),
+              : ElevatedButton(onPressed: _verify, child: const Text('Verify')),
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => setState(() {
               _useRecovery = !_useRecovery;
               _error = null;
             }),
-            child: Text(_useRecovery ? 'Use an authenticator code' : 'Use a recovery code'),
+            child: Text(
+              _useRecovery
+                  ? 'Use an authenticator code'
+                  : 'Use a recovery code',
+            ),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
         ],
       ),

@@ -129,7 +129,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(leadName),
               subtitle: Text('${task['type'] ?? ''} · ${task['dueAt'] ?? ''}'),
-              onTap: leadId is String ? () => context.push('/leads/$leadId') : null,
+              onTap: leadId is String
+                  ? () => context.push('/leads/$leadId')
+                  : null,
             );
           }),
       ],
@@ -147,7 +149,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           ),
         if (_loading)
           const Padding(

@@ -30,7 +30,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final newPassword = _newController.text;
     final length = newPassword.runes.length;
     if (length < _minPasswordLength || length > _maxPasswordLength) {
-      setState(() => _error = 'Password must be between $_minPasswordLength and $_maxPasswordLength characters.');
+      setState(
+        () => _error =
+            'Password must be between $_minPasswordLength and $_maxPasswordLength characters.',
+      );
       return;
     }
     if (newPassword != _confirmController.text) {
@@ -56,7 +59,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         headers: {'Authorization': 'Bearer $token'},
       );
       if (!mounted) return;
-      setState(() => _message = 'Password updated. Other devices were signed out.');
+      setState(
+        () => _message = 'Password updated. Other devices were signed out.',
+      );
       _currentController.clear();
       _newController.clear();
       _confirmController.clear();
@@ -68,12 +73,17 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           400 => 'Current password is incorrect.',
           422 => 'Password does not meet the password policy.',
           401 => 'Your session has expired. Sign in again.',
-          _ => problem.detail.isNotEmpty ? problem.detail : 'Could not change the password.',
+          _ =>
+            problem.detail.isNotEmpty
+                ? problem.detail
+                : 'Could not change the password.',
         };
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Could not change the password. Please try again.');
+      setState(
+        () => _error = 'Could not change the password. Please try again.',
+      );
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -116,7 +126,9 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           const SizedBox(height: 16),
           TextField(
             controller: _confirmController,
-            decoration: const InputDecoration(labelText: 'Confirm new password'),
+            decoration: const InputDecoration(
+              labelText: 'Confirm new password',
+            ),
             obscureText: true,
           ),
           const SizedBox(height: 24),
@@ -132,7 +144,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
         ],
       ),

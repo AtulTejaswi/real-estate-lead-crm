@@ -18,51 +18,57 @@ void main() {
     );
   });
 
-  test('denied notification permission skips reminders without throwing', () async {
-    final gateway = InMemoryNotificationGateway(permissionGranted: false);
-    final scheduler = ReminderScheduler(gateway);
+  test(
+    'denied notification permission skips reminders without throwing',
+    () async {
+      final gateway = InMemoryNotificationGateway(permissionGranted: false);
+      final scheduler = ReminderScheduler(gateway);
 
-    final scheduled = await scheduler.scheduleReminder(
-      LocalReminder(
-        id: 'task-1',
-        title: 'Follow-up due today',
-        body: 'Follow-up due for Ravi Kumar (CALL)',
-        scheduledAt: DateTime.now().add(const Duration(hours: 1)),
-      ),
-    );
+      final scheduled = await scheduler.scheduleReminder(
+        LocalReminder(
+          id: 'task-1',
+          title: 'Follow-up due today',
+          body: 'Follow-up due for Ravi Kumar (CALL)',
+          scheduledAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+      );
 
-    expect(scheduled, isFalse);
-    expect(scheduler.permissionGranted, isFalse);
-    expect(gateway.scheduled, isEmpty);
-    expect(gateway.permissionRequests, 1);
-  });
+      expect(scheduled, isFalse);
+      expect(scheduler.permissionGranted, isFalse);
+      expect(gateway.scheduled, isEmpty);
+      expect(gateway.permissionRequests, 1);
+    },
+  );
 
-  test('reminders are restored after a reboot and past ones are skipped', () async {
-    final gateway = InMemoryNotificationGateway();
-    final scheduler = ReminderScheduler(gateway);
-    final now = DateTime.utc(2026, 12, 25, 10);
-    final stored = [
-      LocalReminder(
-        id: 'task-future',
-        title: 'Follow-up due today',
-        body: 'Follow-up due for Ravi 9876543210 (CALL)',
-        scheduledAt: now.add(const Duration(hours: 2)),
-      ),
-      LocalReminder(
-        id: 'task-past',
-        title: 'Follow-up overdue',
-        body: 'Follow-up overdue for Ravi Kumar (CALL)',
-        scheduledAt: now.subtract(const Duration(hours: 2)),
-      ),
-    ];
+  test(
+    'reminders are restored after a reboot and past ones are skipped',
+    () async {
+      final gateway = InMemoryNotificationGateway();
+      final scheduler = ReminderScheduler(gateway);
+      final now = DateTime.utc(2026, 12, 25, 10);
+      final stored = [
+        LocalReminder(
+          id: 'task-future',
+          title: 'Follow-up due today',
+          body: 'Follow-up due for Ravi 9876543210 (CALL)',
+          scheduledAt: now.add(const Duration(hours: 2)),
+        ),
+        LocalReminder(
+          id: 'task-past',
+          title: 'Follow-up overdue',
+          body: 'Follow-up overdue for Ravi Kumar (CALL)',
+          scheduledAt: now.subtract(const Duration(hours: 2)),
+        ),
+      ];
 
-    final restored = await scheduler.restoreAfterReboot(stored, now: now);
+      final restored = await scheduler.restoreAfterReboot(stored, now: now);
 
-    expect(restored, 1);
-    expect(gateway.scheduled.keys, ['task-future']);
-    expect(
-      gateway.scheduled['task-future']!.body,
-      'Follow-up due for Ravi [number hidden] (CALL)',
-    );
-  });
+      expect(restored, 1);
+      expect(gateway.scheduled.keys, ['task-future']);
+      expect(
+        gateway.scheduled['task-future']!.body,
+        'Follow-up due for Ravi [number hidden] (CALL)',
+      );
+    },
+  );
 }

@@ -52,22 +52,23 @@ Widget _app({String? initialLocation}) {
 }
 
 void main() {
-  testWidgets('shows the Home screen with the DEV badge and five destinations', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+  testWidgets(
+    'shows the Home screen with the DEV badge and five destinations',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
 
-    expect(find.text('Real Estate CRM'), findsOneWidget);
-    expect(find.text('DEV'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Home'), findsNWidgets(2));
-    expect(find.text('Leads'), findsOneWidget);
-    expect(find.text('Follow-ups'), findsOneWidget);
-    expect(find.text('Properties'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-    expect(find.textContaining('Overdue: 0'), findsOneWidget);
-  });
+      expect(find.text('Real Estate CRM'), findsOneWidget);
+      expect(find.text('DEV'), findsOneWidget);
+      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.text('Home'), findsNWidgets(2));
+      expect(find.text('Leads'), findsOneWidget);
+      expect(find.text('Follow-ups'), findsOneWidget);
+      expect(find.text('Properties'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.textContaining('Overdue: 0'), findsOneWidget);
+    },
+  );
 
   testWidgets('uses design token colours in the theme', (tester) async {
     await tester.pumpWidget(_app());

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the Playwright journeys (1, 2, 3, 4, 6, 7 and Phase 9 journeys 8, 9, 10) on a fresh Compose stack.
+# Run the 9 Playwright journeys (1, 2, 3, 4, 6, 7 and Phase 9 journeys 8, 9, 10) on a fresh Compose stack.
+# On slow or offline networks, set CLAMAV_NO_FRESHCLAMD=true to skip the scanner database update.
 # Resets the isolated crm-e2e Compose volumes, builds the stack, bootstraps the first Admin, then runs Playwright.
 set -euo pipefail
 
@@ -45,7 +46,8 @@ fi
 
 # ClamAV loads signatures on a fresh volume. Wait for it so CSV uploads are scanned and do not fail.
 clamav_healthy=0
-for _ in $(seq 1 150); do
+# Loading signatures can take several minutes on a small machine; allow up to 15 minutes.
+for _ in $(seq 1 360); do
   clamav_container="$("${COMPOSE[@]}" ps -q clamav 2>/dev/null || true)"
   clamav_status="$(docker inspect --format '{{.State.Health.Status}}' "$clamav_container" 2>/dev/null || true)"
   if [ "$clamav_status" = "healthy" ]; then

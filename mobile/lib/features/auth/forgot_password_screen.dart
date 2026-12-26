@@ -40,7 +40,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     } on DioException catch (e) {
       if (!mounted) return;
       final problem = ApiProblem.fromDioException(e);
-      setState(() => _error = problem.detail.isNotEmpty ? problem.detail : 'Could not send the request.');
+      setState(
+        () => _error = problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Could not send the request.',
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not send the request. Please try again.');
@@ -93,7 +97,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           const SizedBox(height: 16),
           TextButton(
@@ -105,4 +112,3 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     );
   }
 }
-

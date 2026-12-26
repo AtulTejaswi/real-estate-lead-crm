@@ -153,7 +153,8 @@ class _LeadsScreenState extends ConsumerState<LeadsScreen> {
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: _leads.length,
-                  separatorBuilder: (context, index) => const Divider(height: 1),
+                  separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
                   itemBuilder: (context, index) {
                     final lead = _leads[index];
                     final stage = lead['stage'];

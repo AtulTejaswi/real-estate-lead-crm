@@ -27,7 +27,10 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
       'INVALID_CURRENT_PASSWORD' => 'Current password is incorrect.',
       'MFA_ALREADY_ENABLED' => 'MFA is already enabled.',
       'INVALID_CODE' => 'That code is not valid. Try again.',
-      _ => problem.detail.isNotEmpty ? problem.detail : 'Could not complete MFA setup.',
+      _ =>
+        problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Could not complete MFA setup.',
     };
   }
 
@@ -38,14 +41,16 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
     });
     try {
       final token = await readStoredToken(accessTokenKey);
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/me/mfa',
-        data: {
-          'action': 'begin',
-          'currentPassword': _passwordController.text,
-        },
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/me/mfa',
+            data: {
+              'action': 'begin',
+              'currentPassword': _passwordController.text,
+            },
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
       if (!mounted) return;
       setState(() {
         _secret = (response.data?['secret'] as String?) ?? '';
@@ -72,19 +77,23 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
     });
     try {
       final token = await readStoredToken(accessTokenKey);
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/me/mfa',
-        data: {
-          'action': 'confirm',
-          'currentPassword': _passwordController.text,
-          'code': _codeController.text.trim(),
-        },
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/me/mfa',
+            data: {
+              'action': 'confirm',
+              'currentPassword': _passwordController.text,
+              'code': _codeController.text.trim(),
+            },
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
       if (!mounted) return;
       final codes = response.data?['recoveryCodes'];
       setState(() {
-        _recoveryCodes = codes is List ? codes.whereType<String>().toList() : [];
+        _recoveryCodes = codes is List
+            ? codes.whereType<String>().toList()
+            : [];
         _step = 'done';
       });
     } on DioException catch (e) {
@@ -108,11 +117,13 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
     try {
       final refreshToken = await readStoredToken(refreshTokenKey);
       if (refreshToken != null && refreshToken.isNotEmpty) {
-        final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-          '/auth/refresh',
-          data: {'refreshToken': refreshToken},
-          options: Options(headers: {'X-Client-Type': 'mobile'}),
-        );
+        final response = await ref
+            .read(dioProvider)
+            .post<Map<String, dynamic>>(
+              '/auth/refresh',
+              data: {'refreshToken': refreshToken},
+              options: Options(headers: {'X-Client-Type': 'mobile'}),
+            );
         final accessToken = response.data?['accessToken'];
         if (accessToken is String && accessToken.isNotEmpty) {
           await writeStoredToken(accessTokenKey, accessToken);
@@ -151,7 +162,9 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Admin accounts must use an authenticator app before they can open other pages.'),
+          const Text(
+            'Admin accounts must use an authenticator app before they can open other pages.',
+          ),
           const SizedBox(height: 16),
           if (_step == 'password') ...[
             TextField(
@@ -191,7 +204,9 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
                   ),
           ],
           if (_step == 'done') ...[
-            const Text('Save these recovery codes now. They are shown only once.'),
+            const Text(
+              'Save these recovery codes now. They are shown only once.',
+            ),
             const SizedBox(height: 8),
             for (final code in _recoveryCodes) Text(code),
             const SizedBox(height: 16),
@@ -204,7 +219,10 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
         ],
       ),

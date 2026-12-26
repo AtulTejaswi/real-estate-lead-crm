@@ -34,8 +34,7 @@ class _HelpAdapter implements HttpClientAdapter {
         },
       );
     }
-    if (options.path == '/me/deletion-request' &&
-        options.method == 'POST') {
+    if (options.path == '/me/deletion-request' && options.method == 'POST') {
       postedPaths.add(options.path);
       postedBodies.add(options.data);
       return ResponseBody.fromString('', 202);
@@ -60,9 +59,7 @@ void main() {
     final adapter = _HelpAdapter();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          dioProvider.overrideWithValue(createDio(adapter: adapter)),
-        ],
+        overrides: [dioProvider.overrideWithValue(createDio(adapter: adapter))],
         child: const MaterialApp(home: HelpScreen()),
       ),
     );
@@ -74,6 +71,12 @@ void main() {
     expect(find.textContaining('help@acme.test'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'No longer needed');
+    await tester.scrollUntilVisible(
+      find.text('Request account deletion'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Request account deletion'));
     await tester.pumpAndSettle();
 

@@ -27,10 +27,29 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
   String? _error;
   String? _notice;
 
+  // Dialog controllers live as long as the screen. Disposing them right after showDialog()
+  // returns can race the dialog's exit animation ("used after being disposed").
+  final TextEditingController _locationController = TextEditingController();
+  final TextEditingController _timeController = TextEditingController();
+  final TextEditingController _feedbackController = TextEditingController();
+  final TextEditingController _rescheduledController = TextEditingController();
+
+  static String _defaultTime(int days) =>
+      DateTime.now().add(Duration(days: days)).toUtc().toIso8601String();
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _locationController.dispose();
+    _timeController.dispose();
+    _feedbackController.dispose();
+    _rescheduledController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -83,10 +102,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
   Future<void> _schedule() async {
     final leadsResponse = await ref
         .read(dioProvider)
-        .get<Map<String, dynamic>>(
-          '/leads',
-          queryParameters: {'size': 100},
-        );
+        .get<Map<String, dynamic>>('/leads', queryParameters: {'size': 100});
     final leadData = leadsResponse.data ?? const <String, dynamic>{};
     final rawLeads = leadData['items'];
     final leads = rawLeads is List
@@ -98,13 +114,8 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
       return;
     }
     var leadId = '${leads.first['id']}';
-    final locationController = TextEditingController();
-    final timeController = TextEditingController(
-      text: DateTime.now()
-          .add(const Duration(days: 1))
-          .toUtc()
-          .toIso8601String(),
-    );
+    _locationController.clear();
+    _timeController.text = _defaultTime(1);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -132,13 +143,13 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
                   },
                 ),
                 TextField(
-                  controller: timeController,
+                  controller: _timeController,
                   decoration: const InputDecoration(
                     labelText: 'Time (ISO date-time)',
                   ),
                 ),
                 TextField(
-                  controller: locationController,
+                  controller: _locationController,
                   decoration: const InputDecoration(labelText: 'Location'),
                 ),
               ],
@@ -157,10 +168,8 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
         ),
       ),
     );
-    final location = locationController.text.trim();
-    final scheduledAt = timeController.text.trim();
-    locationController.dispose();
-    timeController.dispose();
+    final location = _locationController.text.trim();
+    final scheduledAt = _timeController.text.trim();
     if (confirmed != true) return;
     final agentId = '${_me?['id'] ?? ''}';
     if (agentId.isEmpty) {
@@ -207,13 +216,8 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
 
   Future<void> _recordOutcome(Map<String, dynamic> visit) async {
     var outcome = 'COMPLETED';
-    final feedbackController = TextEditingController();
-    final rescheduledController = TextEditingController(
-      text: DateTime.now()
-          .add(const Duration(days: 2))
-          .toUtc()
-          .toIso8601String(),
-    );
+    _feedbackController.clear();
+    _rescheduledController.text = _defaultTime(2);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -240,13 +244,13 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
                 ),
                 if (outcome == 'RESCHEDULED')
                   TextField(
-                    controller: rescheduledController,
+                    controller: _rescheduledController,
                     decoration: const InputDecoration(
                       labelText: 'New time (ISO date-time)',
                     ),
                   ),
                 TextField(
-                  controller: feedbackController,
+                  controller: _feedbackController,
                   decoration: const InputDecoration(labelText: 'Feedback'),
                 ),
               ],
@@ -265,10 +269,8 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
         ),
       ),
     );
-    final feedback = feedbackController.text.trim();
-    final rescheduledAt = rescheduledController.text.trim();
-    feedbackController.dispose();
-    rescheduledController.dispose();
+    final feedback = _feedbackController.text.trim();
+    final rescheduledAt = _rescheduledController.text.trim();
     if (confirmed != true) return;
     setState(() {
       _busy = true;
@@ -316,7 +318,10 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text('Site visits', style: theme.textTheme.titleMedium),
+                  child: Text(
+                    'Site visits',
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
                 FilledButton.icon(
                   onPressed: _busy ? null : _schedule,
@@ -335,10 +340,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
               ),
             ),
           if (_notice != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(_notice!),
-            ),
+            Padding(padding: const EdgeInsets.all(16), child: Text(_notice!)),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())

@@ -77,18 +77,13 @@ void main() {
         final view = options.queryParameters['view'];
         return _json({
           'items': [_task(view == 'overdue' ? 'task-overdue' : 'task-1')],
-          'page': {
-            'page': 0,
-            'size': 50,
-            'totalElements': 1,
-            'totalPages': 1,
-          },
+          'page': {'page': 0, 'size': 50, 'totalElements': 1, 'totalPages': 1},
         });
       }
-      if (options.path == '/follow-ups/task-1/complete') {
+      if (options.path.endsWith('/complete') && options.method == 'POST') {
         completeRequest = options;
         return _json({
-          'task': _task('task-1', status: 'COMPLETED'),
+          'task': _task('task-overdue', status: 'COMPLETED'),
           'nextTask': _task('task-2'),
         });
       }
@@ -120,6 +115,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(completeRequest, isNotNull);
+    expect(completeRequest!.path, '/follow-ups/task-overdue/complete');
     expect(completeRequest!.headers['If-Match'], '"0"');
     expect(find.textContaining('Completed.'), findsOneWidget);
   });
@@ -132,12 +128,7 @@ void main() {
       if (options.path == '/site-visits' && options.method == 'GET') {
         return _json({
           'items': [_visit('visit-1')],
-          'page': {
-            'page': 0,
-            'size': 50,
-            'totalElements': 1,
-            'totalPages': 1,
-          },
+          'page': {'page': 0, 'size': 50, 'totalElements': 1, 'totalPages': 1},
         });
       }
       if (options.path == '/me') {

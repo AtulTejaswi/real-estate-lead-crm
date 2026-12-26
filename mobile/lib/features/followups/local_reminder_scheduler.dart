@@ -92,7 +92,10 @@ class ReminderScheduler {
   }
 
   /// Restores stored reminders after a reboot or app restart. Past reminders are skipped.
-  Future<int> restoreAfterReboot(List<LocalReminder> stored, {DateTime? now}) async {
+  Future<int> restoreAfterReboot(
+    List<LocalReminder> stored, {
+    DateTime? now,
+  }) async {
     final granted = await gateway.requestPermission();
     permissionGranted = granted;
     if (!granted) return 0;

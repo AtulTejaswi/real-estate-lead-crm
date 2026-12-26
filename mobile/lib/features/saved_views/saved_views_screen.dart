@@ -36,9 +36,9 @@ class _SavedViewsScreenState extends ConsumerState<SavedViewsScreen> {
       _error = null;
     });
     try {
-      final response = await ref.read(dioProvider).get<Map<String, dynamic>>(
-        '/saved-views',
-      );
+      final response = await ref
+          .read(dioProvider)
+          .get<Map<String, dynamic>>('/saved-views');
       final data = response.data ?? const <String, dynamic>{};
       final raw = data['items'] ?? data;
       final items = raw is List
@@ -53,7 +53,9 @@ class _SavedViewsScreenState extends ConsumerState<SavedViewsScreen> {
       if (!mounted) return;
       final problem = ApiProblem.fromDioException(e);
       setState(() {
-        _error = problem.detail.isNotEmpty ? problem.detail : 'Could not load saved views.';
+        _error = problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Could not load saved views.';
         _loading = false;
       });
     } catch (_) {
@@ -69,20 +71,26 @@ class _SavedViewsScreenState extends ConsumerState<SavedViewsScreen> {
     if (_nameController.text.trim().isEmpty) return;
     setState(() => _busy = true);
     try {
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/saved-views',
-        data: {
-          'name': _nameController.text.trim(),
-          'resource': _resource,
-          'filters': <String, dynamic>{},
-        },
-      );
+      await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/saved-views',
+            data: {
+              'name': _nameController.text.trim(),
+              'resource': _resource,
+              'filters': <String, dynamic>{},
+            },
+          );
       _nameController.clear();
       await _load();
     } on DioException catch (e) {
       if (!mounted) return;
       final problem = ApiProblem.fromDioException(e);
-      setState(() => _error = problem.detail.isNotEmpty ? problem.detail : 'Could not create view.');
+      setState(
+        () => _error = problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Could not create view.',
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'Could not create view.');
@@ -98,7 +106,11 @@ class _SavedViewsScreenState extends ConsumerState<SavedViewsScreen> {
     } on DioException catch (e) {
       if (!mounted) return;
       final problem = ApiProblem.fromDioException(e);
-      setState(() => _error = problem.detail.isNotEmpty ? problem.detail : 'Could not delete view.');
+      setState(
+        () => _error = problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Could not delete view.',
+      );
     }
   }
 
@@ -123,7 +135,10 @@ class _SavedViewsScreenState extends ConsumerState<SavedViewsScreen> {
                 value: _resource,
                 items: const [
                   DropdownMenuItem(value: 'LEADS', child: Text('Leads')),
-                  DropdownMenuItem(value: 'FOLLOW_UPS', child: Text('Follow-ups')),
+                  DropdownMenuItem(
+                    value: 'FOLLOW_UPS',
+                    child: Text('Follow-ups'),
+                  ),
                   DropdownMenuItem(value: 'SITE_VISITS', child: Text('Visits')),
                 ],
                 onChanged: (v) => setState(() => _resource = v ?? _resource),

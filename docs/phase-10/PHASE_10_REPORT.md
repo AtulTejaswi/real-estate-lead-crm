@@ -89,3 +89,24 @@ monitor with API stopped + ALERT_WEBHOOK_URL
 2. Deploy staging with the staging override and host TLS (`docs/runbooks/staging-deploy.md`).
 3. Run `infra/scripts/staging-check.sh` against the staging HTTPS URL, then the restore drill and `infra/loadtest/read-load.js` / soak runs on staging (`docs/runbooks/performance-and-soak-test.md`).
 4. Run the full hardening checklist (`docs/runbooks/server-hardening.md`), the release-tag image scan/SBOM, the mobile device checks, the accessibility audit and the lawyer review.
+
+## 6. Full local test pass (26 Dec 2026)
+
+| Area | Command | Result |
+|------|---------|--------|
+| Backend | `./mvnw -B -ntp verify` (Docker available for Testcontainers) | BUILD SUCCESS: 130 tests, 0 failures, 0 errors, 0 skipped. Includes the 14-migration Flyway check and the 50,000-row import test. |
+| Web | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` | Passed: lint clean, types clean, 44 tests in 13 files, production build OK. `npm run format:check` still reports pre-existing CRLF files in this Windows checkout; CI runs on LF. |
+| Mobile | `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`, `flutter test` | Passed: format clean after formatting `lib` and `test`, analyze no issues, 22 tests passed. |
+| E2E | `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` | 9 of 9 Playwright journeys passed on a fresh Compose stack (2.5 minutes of test time), stack removed after. |
+
+Mobile fixes in this pass:
+
+- Follow-up and visit dialogs keep their text controllers in the screen State and dispose them with the screen. Disposing right after `showDialog` returned caused `TextEditingController was used after being disposed` while the exit animation still built.
+- The help widget test scrolls to `Request account deletion` before it taps the button.
+- The follow-up widget test now asserts the complete call for the overdue task that is shown after switching to the Overdue view.
+
+E2E and Windows fixes in this pass:
+
+- `.gitattributes` forces LF for `*.sh` and `infra/**`. The Windows checkout had CRLF in `infra/postgres/init/01-roles.sh`, so the database role setup failed in fresh containers and the API could not start.
+- `CLAMAV_NO_FRESHCLAMD=true` lets the scanner start with the signatures in the image when the database download is slow.
+- `run-e2e.sh` waits up to 15 minutes for the scanner; Playwright timeouts are 180 s per test and 30 s per expect for small machines.

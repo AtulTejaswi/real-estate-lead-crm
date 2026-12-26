@@ -45,6 +45,10 @@ services:
   clamav:
     image: clamav/clamav:1.5.5
     restart: unless-stopped
+    environment:
+      # Set to true on slow or offline networks to skip the database update at startup
+      # and use the signatures baked into the image.
+      CLAMAV_NO_FRESHCLAMD: ${CLAMAV_NO_FRESHCLAMD:-false}
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 30s

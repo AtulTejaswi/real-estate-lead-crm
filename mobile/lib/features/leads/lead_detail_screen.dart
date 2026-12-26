@@ -35,8 +35,7 @@ class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
       final activitiesResponse = await dio.get<Map<String, dynamic>>(
         '/leads/${widget.leadId}/activities',
       );
-      final activityData =
-          activitiesResponse.data ?? const <String, dynamic>{};
+      final activityData = activitiesResponse.data ?? const <String, dynamic>{};
       final rawItems = activityData['items'];
       final items = rawItems is List
           ? rawItems.whereType<Map<String, dynamic>>().toList(growable: false)
@@ -67,9 +66,7 @@ class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
   }
 
   Future<void> _edit() async {
-    final changed = await context.push<bool>(
-      '/leads/${widget.leadId}/edit',
-    );
+    final changed = await context.push<bool>('/leads/${widget.leadId}/edit');
     if (changed == true) {
       await _load();
     }
@@ -133,14 +130,16 @@ class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
       _error = null;
     });
     try {
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/leads/${widget.leadId}/contacts',
-        data: {
-          'channel': channel,
-          'outcome': outcome,
-          if (note.isNotEmpty) 'note': note,
-        },
-      );
+      await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/leads/${widget.leadId}/contacts',
+            data: {
+              'channel': channel,
+              'outcome': outcome,
+              if (note.isNotEmpty) 'note': note,
+            },
+          );
       await _load();
     } on DioException catch (e) {
       if (!mounted) return;

@@ -45,28 +45,30 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
         'file': MultipartFile.fromBytes(bytes, filename: 'leads.csv'),
         'duplicateStrategy': _duplicateStrategy,
       });
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/imports',
-        data: form,
-        options: Options(headers: {'Idempotency-Key': key}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/imports',
+            data: form,
+            options: Options(headers: {'Idempotency-Key': key}),
+          );
       final data = response.data ?? const <String, dynamic>{};
       _importId = data['id']?.toString();
       if (_importId == null) throw Exception('no id');
       // Validate.
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/imports/$_importId/validate',
-      );
+      await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>('/imports/$_importId/validate');
       // Commit.
-      await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/imports/$_importId/commit',
-      );
+      await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>('/imports/$_importId/commit');
       // Poll.
       for (var i = 0; i < 300; i++) {
         await Future<void>.delayed(const Duration(seconds: 1));
-        final poll = await ref.read(dioProvider).get<Map<String, dynamic>>(
-          '/imports/$_importId',
-        );
+        final poll = await ref
+            .read(dioProvider)
+            .get<Map<String, dynamic>>('/imports/$_importId');
         _status = poll.data;
         if (mounted) setState(() {});
         final st = _status?['status']?.toString();
@@ -120,9 +122,13 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
             items: const [
               DropdownMenuItem(value: 'SKIP', child: Text('Skip duplicates')),
               DropdownMenuItem(value: 'MERGE', child: Text('Merge duplicates')),
-              DropdownMenuItem(value: 'IMPORT_ANYWAY', child: Text('Import anyway')),
+              DropdownMenuItem(
+                value: 'IMPORT_ANYWAY',
+                child: Text('Import anyway'),
+              ),
             ],
-            onChanged: (v) => setState(() => _duplicateStrategy = v ?? _duplicateStrategy),
+            onChanged: (v) =>
+                setState(() => _duplicateStrategy = v ?? _duplicateStrategy),
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -132,7 +138,9 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           if (_status != null) ...[
             const SizedBox(height: 12),
             Text('Status: ${_status?['status']}'),
-            Text('Imported: ${_status?['importedRows']} / ${_status?['totalRows']}'),
+            Text(
+              'Imported: ${_status?['importedRows']} / ${_status?['totalRows']}',
+            ),
             Text('Errors: ${_status?['errorRows']}'),
           ],
           if (_errorFileId != null) ...[
@@ -141,11 +149,17 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           if (_notice != null) ...[
             const SizedBox(height: 12),
-            Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            Text(
+              _notice!,
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
           ],
         ],
       ),

@@ -48,10 +48,7 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         path: '/change-password',
         builder: (context, state) => const ChangePasswordScreen(),
       ),
-      GoRoute(
-        path: '/help',
-        builder: (context, state) => const HelpScreen(),
-      ),
+      GoRoute(path: '/help', builder: (context, state) => const HelpScreen()),
       GoRoute(
         path: '/leads/new',
         builder: (context, state) => const LeadFormScreen(),

@@ -30,20 +30,22 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
     try {
       final key = 'export-${Random().nextInt(1 << 30)}';
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/exports',
-        data: {'resource': _resource, 'filters': <String, dynamic>{}},
-        options: Options(headers: {'Idempotency-Key': key}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/exports',
+            data: {'resource': _resource, 'filters': <String, dynamic>{}},
+            options: Options(headers: {'Idempotency-Key': key}),
+          );
       final data = response.data ?? const <String, dynamic>{};
       final id = data['id']?.toString();
       if (id == null) throw Exception('no id');
       // Poll until the job finishes.
       for (var i = 0; i < 120; i++) {
         await Future<void>.delayed(const Duration(seconds: 1));
-        final poll = await ref.read(dioProvider).get<Map<String, dynamic>>(
-          '/exports/$id',
-        );
+        final poll = await ref
+            .read(dioProvider)
+            .get<Map<String, dynamic>>('/exports/$id');
         final d = poll.data ?? const <String, dynamic>{};
         _status = d['status']?.toString();
         if (mounted) setState(() {});
@@ -88,7 +90,10 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             items: const [
               DropdownMenuItem(value: 'LEADS', child: Text('Leads')),
               DropdownMenuItem(value: 'FOLLOW_UPS', child: Text('Follow-ups')),
-              DropdownMenuItem(value: 'SITE_VISITS', child: Text('Site visits')),
+              DropdownMenuItem(
+                value: 'SITE_VISITS',
+                child: Text('Site visits'),
+              ),
             ],
             onChanged: (v) => setState(() => _resource = v ?? _resource),
           ),
@@ -103,11 +108,17 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
           ],
           if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ],
           if (_notice != null) ...[
             const SizedBox(height: 12),
-            Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+            Text(
+              _notice!,
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
           ],
           if (_downloadUrl != null) ...[
             const SizedBox(height: 12),

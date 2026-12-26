@@ -46,10 +46,7 @@ class _BulkActionsScreenState extends ConsumerState<BulkActionsScreen> {
       _results = const [];
     });
     try {
-      final body = <String, dynamic>{
-        'action': _action,
-        'leadIds': _ids(),
-      };
+      final body = <String, dynamic>{'action': _action, 'leadIds': _ids()};
       switch (_action) {
         case 'ASSIGN':
           body['assigneeId'] = _assigneeController.text.trim().isEmpty
@@ -69,11 +66,13 @@ class _BulkActionsScreenState extends ConsumerState<BulkActionsScreen> {
           break;
       }
       final key = 'bulk-${Random().nextInt(1 << 30)}';
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/leads/bulk',
-        data: body,
-        options: Options(headers: {'Idempotency-Key': key}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/leads/bulk',
+            data: body,
+            options: Options(headers: {'Idempotency-Key': key}),
+          );
       final data = response.data ?? const <String, dynamic>{};
       final raw = data['results'];
       final items = raw is List
@@ -90,7 +89,9 @@ class _BulkActionsScreenState extends ConsumerState<BulkActionsScreen> {
       if (!mounted) return;
       final problem = ApiProblem.fromDioException(e);
       setState(() {
-        _error = problem.detail.isNotEmpty ? problem.detail : 'Bulk action failed.';
+        _error = problem.detail.isNotEmpty
+            ? problem.detail
+            : 'Bulk action failed.';
         _busy = false;
       });
     } catch (_) {
@@ -122,9 +123,15 @@ class _BulkActionsScreenState extends ConsumerState<BulkActionsScreen> {
             decoration: const InputDecoration(labelText: 'Action'),
             items: const [
               DropdownMenuItem(value: 'ASSIGN', child: Text('Assign')),
-              DropdownMenuItem(value: 'CHANGE_STAGE', child: Text('Change stage')),
+              DropdownMenuItem(
+                value: 'CHANGE_STAGE',
+                child: Text('Change stage'),
+              ),
               DropdownMenuItem(value: 'ADD_TAGS', child: Text('Add tags')),
-              DropdownMenuItem(value: 'REMOVE_TAGS', child: Text('Remove tags')),
+              DropdownMenuItem(
+                value: 'REMOVE_TAGS',
+                child: Text('Remove tags'),
+              ),
             ],
             onChanged: (v) => setState(() => _action = v ?? _action),
           ),
@@ -144,7 +151,9 @@ class _BulkActionsScreenState extends ConsumerState<BulkActionsScreen> {
           if (_action == 'ADD_TAGS' || _action == 'REMOVE_TAGS')
             TextField(
               controller: _tagController,
-              decoration: const InputDecoration(labelText: 'Tag IDs (comma separated)'),
+              decoration: const InputDecoration(
+                labelText: 'Tag IDs (comma separated)',
+              ),
             ),
           const SizedBox(height: 16),
           FilledButton(

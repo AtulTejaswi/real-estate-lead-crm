@@ -112,7 +112,9 @@ void main() {
     });
   });
 
-  testWidgets('MFA enrolment begins, confirms and shows recovery codes', (tester) async {
+  testWidgets('MFA enrolment begins, confirms and shows recovery codes', (
+    tester,
+  ) async {
     final calls = <RequestOptions>[];
     final adapter = _FakeAdapter((options) async {
       calls.add(options);
@@ -120,7 +122,8 @@ void main() {
       if (data is Map && data['action'] == 'begin') {
         return _json({
           'status': 'PENDING',
-          'otpAuthUri': 'otpauth://totp/Acme:admin@acme.test?secret=JBSWY3DPEHPK3PXP',
+          'otpAuthUri':
+              'otpauth://totp/Acme:admin@acme.test?secret=JBSWY3DPEHPK3PXP',
           'secret': 'JBSWY3DPEHPK3PXP',
         });
       }

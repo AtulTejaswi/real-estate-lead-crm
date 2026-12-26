@@ -28,15 +28,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     });
 
     try {
-      final response = await ref.read(dioProvider).post<Map<String, dynamic>>(
-        '/auth/login',
-        data: {
-          'organizationSlug': _organisationController.text.trim(),
-          'email': _emailController.text.trim(),
-          'password': _passwordController.text,
-        },
-        options: Options(headers: {'X-Client-Type': 'mobile'}),
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/auth/login',
+            data: {
+              'organizationSlug': _organisationController.text.trim(),
+              'email': _emailController.text.trim(),
+              'password': _passwordController.text,
+            },
+            options: Options(headers: {'X-Client-Type': 'mobile'}),
+          );
       final data = response.data ?? const <String, dynamic>{};
       if (data['mfaRequired'] == true) {
         if (!mounted) return;
@@ -54,8 +56,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       }
       if (!mounted) return;
       final user = data['user'];
-      final mfaRequired = user is Map<String, dynamic> && user['mfaRequired'] == true;
-      final mfaEnabled = user is Map<String, dynamic> && user['mfaEnabled'] == true;
+      final mfaRequired =
+          user is Map<String, dynamic> && user['mfaRequired'] == true;
+      final mfaEnabled =
+          user is Map<String, dynamic> && user['mfaEnabled'] == true;
       if (mfaRequired && !mfaEnabled) {
         context.go('/mfa-enrol');
       } else {
@@ -67,7 +71,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       setState(() {
         _error = problem.status == 401
             ? 'Email, password or organisation is not correct.'
-            : (problem.detail.isNotEmpty ? problem.detail : 'Login failed. Please try again.');
+            : (problem.detail.isNotEmpty
+                  ? problem.detail
+                  : 'Login failed. Please try again.');
       });
     } catch (_) {
       if (!mounted) return;
@@ -99,7 +105,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Sign in', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+            const Text(
+              'Sign in',
+              style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
             TextField(
               controller: _organisationController,
@@ -120,10 +129,16 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             const SizedBox(height: 24),
             _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : ElevatedButton(onPressed: _login, child: const Text('Sign in')),
+                : ElevatedButton(
+                    onPressed: _login,
+                    child: const Text('Sign in'),
+                  ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: 8),
             TextButton(
