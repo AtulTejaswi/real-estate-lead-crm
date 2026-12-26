@@ -14,7 +14,7 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:alpine
 # Upgrade all OS packages to their latest patched versions (fixes base-image CVEs).
 USER root
-RUN apk update && apk upgrade --no-cache && rm -rf /var/cache/apk/*
+RUN apk upgrade --no-cache
 # The image's nginx user is UID 101; state it explicitly and never run as root.
 USER 101
 COPY --from=build /build/dist /usr/share/nginx/html

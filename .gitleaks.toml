@@ -8,11 +8,9 @@ useDefault = true
 # Test-only base64 keys and fixture keys. Scoped to the generic-api-key rule
 # and to the specific test files so real leaks in production code are still caught.
 [[allowlists]]
-description = "Test-only base64 keys in SecretCipherTest"
+description = "Test-only keys in SecretCipherTest and AttachmentHttpTest"
 targetRules = ["generic-api-key"]
-paths = ['''backend/src/test/java/com/example/crm/identity/SecretCipherTest\.java''']
-
-[[allowlists]]
-description = "Test-only attachment key in AttachmentHttpTest"
-targetRules = ["generic-api-key"]
-paths = ['''backend/src/test/java/com/example/crm/file/AttachmentHttpTest\.java''']
+paths = [
+  '''backend/src/test/java/com/example/crm/identity/SecretCipherTest\.java''',
+  '''backend/src/test/java/com/example/crm/file/AttachmentHttpTest\.java''',
+]
