@@ -264,6 +264,8 @@ jobs:
           docker build --pull -t "crm-release-web:${GITHUB_REF_NAME}" web
           docker image inspect --format '{{.Id}}' "crm-release-api:${GITHUB_REF_NAME}" > release-sbom/api-image-id.txt
           docker image inspect --format '{{.Id}}' "crm-release-web:${GITHUB_REF_NAME}" > release-sbom/web-image-id.txt
+          printf '%s
+' "${GITHUB_REF_NAME}" > release-sbom/version.txt
       - name: Trivy image scan (api, fails on CRITICAL/HIGH)
         run: |
           trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret \
