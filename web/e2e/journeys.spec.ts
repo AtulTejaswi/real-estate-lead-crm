@@ -212,7 +212,7 @@ test('journey 2: agent adds a lead, sees a duplicate warning and schedules a fol
   const scheduleForm = page.getByRole('form', { name: 'Schedule follow-up' });
   await selectLead(scheduleForm.locator('select[name="leadId"]'), leadName);
   await scheduleForm.locator('select[name="type"]').selectOption('CALL');
-  await scheduleForm.locator('input[name="dueAt"]').fill(localDateTime(1, 10));
+  await scheduleForm.locator('input[name="dueAt"]').fill(localDateTime(2, 10));
   await scheduleForm.locator('textarea[name="notes"]').fill('Journey 2 follow-up call');
   await scheduleForm.getByRole('button', { name: 'Schedule follow-up' }).click();
   await expect(status(page, 'Follow-up scheduled.')).toBeVisible();
