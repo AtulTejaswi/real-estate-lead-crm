@@ -13,8 +13,14 @@ Format follows Keep a Changelog. Dates are ISO-8601. No application code has bee
 - Backend tests: `PrivacySettingsHttpTest` (4 tests); `AuthorizationMatrixTest`, `ContractTest`, `FlywayMigrationTest`, `RowLevelSecurityTest`, `TenantIsolationTest` updated. Contract fix: quoted `'OFF'` in `RoundRobinScope` so YAML does not parse it as boolean false; web generated API types refreshed.
 - Web: `web/src/api/phase9.ts`; real `/settings` page (organisation settings form, privacy request create/list/update, non-Admin message); `/help` page (onboarding steps, app-config support/help/update notice); public `/account-deletion` page; Help navigation entry. 4 new tests in `Phase9Pages.test.tsx` (44 web tests in 13 files).
 - Mobile: `/help` screen (app-config check, onboarding, support, account deletion request), Profile entry, router route, widget test. Not verified locally (Flutter/Dart not installed).
+- E2E: Playwright journeys 8 (Admin updates settings and the values persist after reload), 9 (Admin completes an erasure privacy request and the matching lead is erased) and 10 (help page onboarding, public app-config gate checks, update notice via app-config, public account deletion page) added to `web/e2e/journeys.spec.ts`. All 9 journeys (1, 2, 3, 4, 6, 7, 8, 9, 10) pass on a fresh `crm-e2e` Compose stack.
 - Docs: `docs/phase-9/PHASE_9_REPORT.md`, README status, `.env.example` optional Phase 9 variables.
-- Not done: mobile not verified locally; Playwright journeys for Phase 9 not added or run; retention job tested by direct service call, not by cron fire.
+- Not done: mobile not verified locally; retention job tested by direct service call, not by cron fire.
+### Fixed (2026-12-26)
+- Web reload signed users out: Spring Security's CSRF cookie repository shared the `csrf_token` name with `AuthController` and cleared the web cookie on every API response, so refresh after a reload returned 401 `CSRF_INVALID`. The repository now uses `xsrf_token`; `WebSessionCsrfTest.apiRequestsKeepTheWebCsrfCookieSoReloadRefreshWorks` covers it (128 backend tests).
+- Fresh Compose stacks failed to store uploads (`AccessDeniedException` on `/data/files`) because the named volume was owned by root while the API runs as uid 10001. The API image now creates `/data/files` owned by `appuser`.
+- `infra/scripts/run-e2e.sh` waits for ClamAV to report healthy before it runs Playwright on a fresh volume.
+- Playwright journey 6 now selects a default source for its CSV rows (the CSV has no source column, so the import job failed every row with `SOURCE_REQUIRED`).
 
 ## [Unreleased] - Phase 8: Dashboard and reports
 ### Added (2026-12-26)

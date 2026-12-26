@@ -2,7 +2,7 @@
 
 Date: 2026-12-26. Requirement IDs: SET-01 to SET-08, STORE-01, PRIV-01 to PRIV-05.
 
-Status: backend and web done and verified locally. Mobile screens and test added but Flutter/Dart are not installed locally, so mobile checks were not run. Playwright journeys were not added or run.
+Status: backend, web and Playwright E2E done and verified locally. Mobile screens and test added but Flutter/Dart are not installed locally, so mobile checks were not run.
 
 ## Done
 
@@ -39,20 +39,34 @@ Status: backend and web done and verified locally. Mobile screens and test added
 - `web/src/features/help/AccountDeletionPage.tsx` (`/account-deletion`, public): STORE-01 instructions for the mobile app and email route.
 - Tests: `web/src/features/settings/Phase9Pages.test.tsx` (4 tests: settings save with If-Match, privacy create and update, non-Admin restriction, help page with update notice, public account deletion page).
 
+### E2E (Playwright, fresh `crm-e2e` Compose stack)
+- `web/e2e/journeys.spec.ts` journeys 8, 9 and 10, following the existing serial journey pattern:
+  - Journey 8: the Admin signs in with a recovery code, updates retention months, the lost-reason requirement, support contact and help text, then reloads the Settings page and sees the saved values.
+  - Journey 9: the Admin adds a lead, creates an `ERASURE` privacy request for its phone number, completes the request, then searches Leads and finds no matching lead.
+  - Journey 10: checks the public app-config gate through the API (version `0.0.1` gives `updateRequired: true`, `0.1.0` gives `false`, an unknown platform gives 400); a signed-out visitor can open `/account-deletion` but `/help` goes to sign-in; the Agent sees onboarding steps, the fallback support contact and version details; with a mocked app-config response the Help page shows the update notice, support contact and help link.
+- `infra/scripts/run-e2e.sh` waits for ClamAV health before running the journeys.
+
+### Fixed while running the E2E stack
+- Web reload signed users out: Spring Security's default cookie CSRF repository used the `csrf_token` name and cleared it on every API response, so the refresh after a page reload failed with 401 `CSRF_INVALID`. `SecurityConfig` now names the repository cookie `xsrf_token`; `WebSessionCsrfTest.apiRequestsKeepTheWebCsrfCookieSoReloadRefreshWorks` covers the reload refresh flow.
+- Fresh Compose stacks failed to store uploads (`AccessDeniedException` for `/data/files`) because the new named volume was owned by root while the API runs as uid 10001. `backend/Dockerfile` now creates `/data/files` owned by `appuser` before switching user.
+- Journey 6 selects a default source for its CSV rows. The CSV has no source column, so the import job previously marked every row `SOURCE_REQUIRED` and imported 0 leads on a fresh stack.
+
 ### Mobile (not verified locally)
 - `mobile/lib/features/help/help_screen.dart`: `/help` screen that calls `GET /app-config` with the platform and `0.1.0`, shows onboarding steps, update notice, support details, and a "Request account deletion" form that calls `POST /me/deletion-request`.
 - Profile screen: new "Help & getting started" entry; router: new `/help` route.
 - Test: `mobile/test/help/help_screen_test.dart`.
 
 ## Commands and results
-- Backend `./mvnw -B -ntp verify` (Spotless check, Error Prone with `-Werror`, tests, jar): 127 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS.
+- Backend `./mvnw -B -ntp verify` (Spotless check, Error Prone with `-Werror`, tests, jar): 128 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS.
 - Contract check: `python infra/scripts/validate_openapi.py` passes (80 paths / 110 operations / 132 schemas).
 - Web: `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (44 tests in 13 files) and `npm run build` all pass.
+- E2E: `bash infra/scripts/run-e2e.sh` on a fresh `crm-e2e` Compose stack: 9 passed (journeys 1, 2, 3, 4, 6, 7, 8, 9, 10), 0 failed (19.8 s).
 - Mobile: not run (Flutter/Dart not installed).
 
 ## Not done / known risks
 - Mobile code and widget test were not compiled or run locally.
-- Playwright journeys for Phase 9 (settings, privacy request, help, app-config) were not added or run.
+- Journey 10 mocks the app-config response for the help-page update notice; the real gate is checked through the public API call in the same journey. The stack is not configured with a support contact or help URL, so the help page shows the fallback support text against the real API.
+- Playwright has no journey for the public `/account-deletion` request flow from the mobile screen; journey 10 only checks that the public page is reachable without a session.
 - Retention job was tested by calling the service directly, not by waiting for the cron fire; the scheduler wiring is configuration only.
 - App version gate uses the static version `0.1.0` in web (`WEB_APP_VERSION`) and mobile (`appVersion`); it must be bumped with the release.
 - Round-robin scope is stored in settings but lead assignment round-robin behaviour itself was not changed in this phase.

@@ -228,7 +228,7 @@ Backend environment variables:
 
 - **Current phase**: Phase 9 (Privacy, retention, settings, onboarding, help and app version check)
 - **Schema version**: Migration 13, schema_phase `'9'`
-- **Backend tests**: 127 (including the 50,000-row import job)
+- **Backend tests**: 128 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)
 - **Mobile**: Phase 9 help screen and account deletion request added; Flutter/Dart not installed locally so mobile checks were not run
-- **E2E journeys**: 6 in the suite (1, 2, 3, 4, 6, 7); not re-run in this local pass
+- **E2E journeys**: 9 in the suite (1, 2, 3, 4, 6, 7, 8, 9, 10); all 9 pass on a fresh Compose stack

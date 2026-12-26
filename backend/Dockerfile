@@ -15,7 +15,9 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -q -DskipTests package
 
 # Runtime stage: JRE 25 only, non-root user.
 FROM eclipse-temurin:25-jre-noble
-RUN useradd --system --uid 10001 --create-home appuser
+RUN useradd --system --uid 10001 --create-home appuser \
+    && mkdir -p /data/files \
+    && chown appuser:appuser /data/files
 WORKDIR /app
 COPY --from=build /build/target/crm-api-*.jar /app/app.jar
 USER 10001

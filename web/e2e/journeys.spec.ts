@@ -26,6 +26,21 @@ async function signInAs(page: Page, email: string, password: string) {
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 }
 
+async function signInAdminWithRecoveryCode(page: Page, recoveryCode: string | undefined) {
+  if (!recoveryCode) {
+    throw new Error('Journey 1 must run first and capture the Admin recovery codes');
+  }
+  await page.goto('/sign-in');
+  await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Two-factor verification' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Use a recovery code' }).click();
+  await page.getByLabel('Recovery code').fill(recoveryCode);
+  await page.getByRole('button', { name: 'Verify' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+}
+
 async function goTo(page: Page, label: string) {
   await page
     .getByRole('navigation', { name: 'Main' })
@@ -388,10 +403,12 @@ test('journey 6: CSV import keeps good rows, reports bad rows and skips duplicat
   await expect(page.getByRole('list', { name: 'Row errors' })).toContainText('Row 3');
   await expect(page.getByRole('list', { name: 'Duplicate rows' })).toContainText('Row 4');
 
-  await page
-    .getByRole('form', { name: 'Start import' })
-    .getByRole('button', { name: 'Start import' })
-    .click();
+  // The CSV has no source column, so the import needs a default source for its rows.
+  const importForm = page.getByRole('form', { name: 'Start import' });
+  const defaultSource = importForm.locator('select[name="defaultSourceId"]');
+  await expect(defaultSource.locator('option')).not.toHaveCount(1);
+  await defaultSource.selectOption({ index: 1 });
+  await importForm.getByRole('button', { name: 'Start import' }).click();
   await expect(status(page, 'Import completed. Imported 2 leads.')).toBeVisible({ timeout: 30000 });
   await expect(page.getByRole('button', { name: 'Download error file' })).toBeVisible();
 
@@ -454,4 +471,146 @@ test('journey 7: a deactivated user is cut off on the web', async ({ browser }) 
 
   await agentContext.close();
   await adminContext.close();
+});
+
+test('journey 8: Admin updates organisation settings and the changes persist', async ({ page }) => {
+  const supportContact = `help-${RUN}@acme-e2e.test`;
+  const helpText = `E2E onboarding ${RUN}`;
+
+  await signInAdminWithRecoveryCode(page, adminRecoveryCodes[2]);
+  await goTo(page, 'Settings');
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  let form = page.getByRole('form', { name: 'Organisation settings' });
+  await expect(form.getByLabel('Retention months')).toHaveValue('36');
+
+  await form.getByLabel('Retention months').fill('24');
+  await form.getByLabel(/Require a lost reason/).check();
+  await form.getByLabel('Support contact').fill(supportContact);
+  await form.getByLabel('Help text').fill(helpText);
+  await form.getByRole('button', { name: 'Save settings' }).click();
+  await expect(status(page, 'Settings saved.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  form = page.getByRole('form', { name: 'Organisation settings' });
+  await expect(form.getByLabel('Retention months')).toHaveValue('24');
+  await expect(form.getByLabel(/Require a lost reason/)).toBeChecked();
+  await expect(form.getByLabel('Support contact')).toHaveValue(supportContact);
+  await expect(form.getByLabel('Help text')).toHaveValue(helpText);
+});
+
+test('journey 9: Admin completes an erasure privacy request and the matching lead is erased', async ({
+  page,
+}) => {
+  const leadName = `Erasure Lead ${RUN}`;
+  const phone = uniquePhone();
+
+  await signInAdminWithRecoveryCode(page, adminRecoveryCodes[3]);
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await addLead(page, leadName, phone);
+
+  await goTo(page, 'Settings');
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+  const requestForm = page.getByRole('form', { name: 'New privacy request' });
+  await requestForm.getByLabel('Type').selectOption('ERASURE');
+  await requestForm.getByLabel('Subject name').fill(leadName);
+  await requestForm.getByLabel('Subject phone').fill(phone);
+  await requestForm.getByLabel('Details').fill('E2E erasure request');
+  await requestForm.getByRole('button', { name: 'Create privacy request' }).click();
+  await expect(status(page, 'Privacy request created.')).toBeVisible();
+
+  const table = page.getByRole('table', { name: 'Privacy requests' });
+  let row = table.locator('tr', { hasText: leadName });
+  await expect(row).toContainText('ERASURE');
+  await expect(row).toContainText('RECEIVED');
+  await row.getByLabel(`Status for ${leadName}`).selectOption('COMPLETED');
+  await row.getByLabel(`Outcome for ${leadName}`).fill('Erased by E2E journey');
+  await row.getByRole('button', { name: 'Update' }).click();
+  await expect(status(page, 'Privacy request updated.')).toBeVisible();
+  row = table.locator('tr', { hasText: leadName });
+  await expect(row).toContainText('COMPLETED');
+
+  // The matched lead, its files and its history are gone from the lead list.
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  const searchForm = page.getByRole('form', { name: 'Search leads' });
+  await searchForm.getByLabel('Search').fill(leadName);
+  await searchForm.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('No leads found. Change the filters or add a lead.')).toBeVisible();
+  await expect(page.getByRole('link', { name: leadName, exact: true })).toHaveCount(0);
+});
+
+test('journey 10: help page shows onboarding and the app-config gate reports updates', async ({
+  page,
+  browser,
+}) => {
+  // Public app-config gate: old versions must update, current versions do not.
+  const below = await page.request.get('/api/v1/app-config?platform=WEB&version=0.0.1');
+  expect(below.status()).toBe(200);
+  expect(await below.json()).toMatchObject({
+    platform: 'WEB',
+    minimumSupportedVersion: '0.1.0',
+    updateRequired: true,
+  });
+  const current = await page.request.get('/api/v1/app-config?platform=WEB&version=0.1.0');
+  expect(current.status()).toBe(200);
+  expect(await current.json()).toMatchObject({ platform: 'WEB', updateRequired: false });
+  const invalid = await page.request.get('/api/v1/app-config?platform=WINDOWS&version=0.1.0');
+  expect(invalid.status()).toBe(400);
+
+  // Signed-out visitors can read the account deletion page, but Help needs a session.
+  const guestContext = await browser.newContext();
+  const guestPage = await guestContext.newPage();
+  await guestPage.goto('/account-deletion');
+  await expect(
+    guestPage.getByRole('heading', { level: 1, name: 'Delete your account' }),
+  ).toBeVisible();
+  await guestPage.goto('/help');
+  await expect(guestPage).toHaveURL(/\/sign-in$/);
+  await guestContext.close();
+
+  await signInAs(page, agentEmail, AGENT_PASSWORD);
+  await goTo(page, 'Help');
+  await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+  await expect(
+    page.getByText('Open Home to see overdue items, tasks due today and upcoming visits.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Support contact: Ask your admin for the support contact.'),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/App version 0\.1\.0 \(minimum supported 0\.1\.0, latest 0\.1\.0\)\./),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'account deletion' })).toHaveAttribute(
+    'href',
+    '/account-deletion',
+  );
+
+  // The Help page shows the update notice and support details from the app-config response.
+  const appConfigRoute = /\/api\/v1\/app-config\?/;
+  await page.route(appConfigRoute, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        platform: 'WEB',
+        minimumSupportedVersion: '0.2.0',
+        latestVersion: '0.2.0',
+        updateRequired: true,
+        updateMessage: 'E2E update required.',
+        supportContact: 'help@acme-e2e.test',
+        helpUrl: 'https://help.acme-e2e.test',
+      }),
+    }),
+  );
+  await page.goto('/help');
+  await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('E2E update required.');
+  await expect(page.getByText('help@acme-e2e.test')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open the help site' })).toHaveAttribute(
+    'href',
+    'https://help.acme-e2e.test',
+  );
+  await page.unroute(appConfigRoute);
 });

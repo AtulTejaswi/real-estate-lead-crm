@@ -135,6 +135,29 @@ class WebSessionCsrfTest {
     }
 
     @Test
+    void apiRequestsKeepTheWebCsrfCookieSoReloadRefreshWorks() throws Exception {
+        HttpResponse<String> login = login("web");
+        Map<String, String> cookies = setCookies(login);
+        String accessToken = field(login.body(), "accessToken");
+        String csrf = cookieValue(cookies, "csrf_token");
+        String cookiePair = cookiePair(cookies.get("refresh_token")) + "; csrf_token=" + csrf;
+
+        HttpRequest meRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/me"))
+                .header("Authorization", "Bearer " + accessToken)
+                .header("Cookie", cookiePair)
+                .GET()
+                .build();
+        HttpResponse<String> me = http.send(meRequest, HttpResponse.BodyHandlers.ofString());
+        assertThat(me.statusCode()).as(me.body()).isEqualTo(200);
+        assertThat(me.headers().allValues("Set-Cookie")).noneMatch(header -> header.startsWith("csrf_token="));
+
+        // After a page reload the browser sends the stored cookies back; refresh still works.
+        HttpResponse<String> refreshed = webPost("/api/v1/auth/refresh", cookiePair, csrf, "web");
+        assertThat(refreshed.statusCode()).as(refreshed.body()).isEqualTo(200);
+        assertThat(refreshed.body()).contains("\"accessToken\"");
+    }
+
+    @Test
     void webLogoutRequiresCsrfHeaderAndClearsStrictCookies() throws Exception {
         HttpResponse<String> login = login("web");
         Map<String, String> first = setCookies(login);

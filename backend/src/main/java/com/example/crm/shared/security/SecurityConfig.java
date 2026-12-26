@@ -137,7 +137,10 @@ public class SecurityConfig {
     @Bean
     public CsrfTokenRepository csrfTokenRepository() {
         CookieCsrfTokenRepository repository = new CookieCsrfTokenRepository();
-        repository.setCookieName("csrf_token");
+        // The web session CSRF cookie is owned by AuthController (HMAC bound to the refresh
+        // cookie). A separate name stops Spring Security from clearing that cookie on every
+        // API response, which broke refresh after a page reload.
+        repository.setCookieName("xsrf_token");
         return repository;
     }
 

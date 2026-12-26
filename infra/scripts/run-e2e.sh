@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run Playwright journeys 1, 2, 3, 4 and 7 on a fresh Compose stack.
+# Run the Playwright journeys (1, 2, 3, 4, 6, 7 and Phase 9 journeys 8, 9, 10) on a fresh Compose stack.
 # Resets the isolated crm-e2e Compose volumes, builds the stack, bootstraps the first Admin, then runs Playwright.
 set -euo pipefail
 
@@ -40,6 +40,23 @@ done
 if [ "$healthy" -ne 1 ]; then
   echo "E2E web edge did not become healthy." >&2
   "${COMPOSE[@]}" logs --tail=100 api web >&2 || true
+  exit 1
+fi
+
+# ClamAV loads signatures on a fresh volume. Wait for it so CSV uploads are scanned and do not fail.
+clamav_healthy=0
+for _ in $(seq 1 150); do
+  clamav_container="$("${COMPOSE[@]}" ps -q clamav 2>/dev/null || true)"
+  clamav_status="$(docker inspect --format '{{.State.Health.Status}}' "$clamav_container" 2>/dev/null || true)"
+  if [ "$clamav_status" = "healthy" ]; then
+    clamav_healthy=1
+    break
+  fi
+  sleep 2
+done
+if [ "$clamav_healthy" -ne 1 ]; then
+  echo "ClamAV did not become healthy." >&2
+  "${COMPOSE[@]}" logs --tail=50 clamav >&2 || true
   exit 1
 fi
 
