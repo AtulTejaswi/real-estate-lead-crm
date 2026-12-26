@@ -3211,7 +3211,7 @@ components:
         sortOrder: {type: integer}
     RoundRobinScope:
       type: string
-      enum: [OFF, ORGANIZATION, BY_SOURCE]
+      enum: ['OFF', ORGANIZATION, BY_SOURCE]
     SettingsResponse:
       type: object
       required: [businessName, timezone, currency, retentionMonths, roundRobinScope, lostRequiresReason]

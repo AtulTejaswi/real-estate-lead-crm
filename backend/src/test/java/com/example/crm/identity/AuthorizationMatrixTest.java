@@ -989,6 +989,59 @@ class AuthorizationMatrixTest {
         cases.add(same(
                 "GET", "/api/v1/reports/conversion", "/api/v1/reports/conversion", null, null, null, 200, 200, 200));
         cases.add(same("GET", "/api/v1/reports/agents", "/api/v1/reports/agents", null, null, null, 200, 200, 403));
+        // Phase 9: settings, privacy requests and own account deletion (SET-01..SET-08, STORE-01).
+        cases.add(same("GET", "/api/v1/settings", "/api/v1/settings", null, null, null, 200, 403, 403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/settings",
+                "/api/v1/settings",
+                "{\"businessName\":\"Matrix Realty\"}",
+                "\"0\"",
+                null,
+                200,
+                403,
+                403));
+        cases.add(same("GET", "/api/v1/privacy-requests", "/api/v1/privacy-requests", null, null, null, 200, 403, 403));
+        cases.add(same(
+                "POST",
+                "/api/v1/privacy-requests",
+                "/api/v1/privacy-requests",
+                "{\"type\":\"ACCESS\",\"subjectName\":\"Matrix Subject\"}",
+                null,
+                null,
+                201,
+                403,
+                403));
+        cases.add(same(
+                "GET",
+                "/api/v1/privacy-requests/{id}",
+                "/api/v1/privacy-requests/" + UUID.randomUUID(),
+                null,
+                null,
+                null,
+                404,
+                403,
+                403));
+        cases.add(same(
+                "PATCH",
+                "/api/v1/privacy-requests/{id}",
+                "/api/v1/privacy-requests/" + UUID.randomUUID(),
+                "{\"status\":\"IN_PROGRESS\"}",
+                "\"0\"",
+                null,
+                404,
+                403,
+                403));
+        cases.add(same(
+                "POST",
+                "/api/v1/me/deletion-request",
+                "/api/v1/me/deletion-request",
+                "{\"reason\":\"Leaving\"}",
+                null,
+                null,
+                202,
+                202,
+                202));
         return cases;
     }
 
@@ -1040,6 +1093,10 @@ class AuthorizationMatrixTest {
                         null,
                         null,
                         400)));
+        cases.add(new PublicCase(
+                "GET",
+                "/api/v1/app-config",
+                new Req("/api/v1/app-config?platform=WEB&version=0.1.0", null, null, null, 200)));
         return cases;
     }
 

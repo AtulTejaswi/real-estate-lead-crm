@@ -6,7 +6,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 ---
 
-## 📊 Current Status (Phase 8 Backend & Web)
+## 📊 Current Status (Phase 9 Backend, Web & Mobile)
 
 | Phase | Status | What was built |
 |-------|--------|----------------|
@@ -17,7 +17,8 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 | **Phase 6** | ✅ Done | Property records, lead→property links, file uploads with malware scan |
 | **Phase 7** | ✅ Done | CSV import/export jobs, saved views, bulk actions, duplicate merge (mobile screens unverified locally) |
 | **Phase 8** | ✅ Done | Dashboard figures and reports (by stage, by source, monthly trend, conversion cohorts, agent performance) |
-| **Phase 9+** | 🔜 Next | Privacy/retention, settings, app version check, hardening, staging and release |
+| **Phase 9** | ✅ Done | Privacy requests, retention job, organisation settings, onboarding, help, app version check (mobile unverified locally) |
+| **Phase 10+** | 🔜 Next | Hardening, staging and release |
 
 ---
 
@@ -38,6 +39,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 - **Manage properties** with location, price, status, and linked leads
 - **Upload and download files** securely with expiring signed links
 - **Generate reports**: dashboard figures and tables by stage, by source, monthly trend, conversion cohorts and per-agent performance
+- **Manage settings, privacy requests and help**: organisation settings, privacy request handling with lead erasure, onboarding/help page, app version notice
 
 ### Key Features
 - **Multi-tenant**: Each real-estate business gets its own isolated data space
@@ -51,7 +53,7 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 12 migrations) |
+| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 13 migrations) |
 | `web/` | React 19 + Vite 8 + TypeScript 6 web console |
 | `mobile/` | Flutter 3.50.4 app (Riverpod, go_router, generated Dart API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -74,7 +76,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs Flyway migrations at start (12 migrations, schema phase 8)
+- The API container runs Flyway migrations at start (13 migrations, schema phase 9)
 - Services: PostgreSQL, SeaweedFS (storage), ClamAV (malware scan), API, Web (nginx)
 
 ---
@@ -146,7 +148,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 
 ## 🔒 Security Highlights
 
-- **Row-level security** on 27 tenant tables (PostgreSQL RLS)
+- **Row-level security** on 28 tenant tables (PostgreSQL RLS)
 - **Composite foreign keys** prevent cross-tenant data leaks
 - **Least-privilege roles**: `crm_app` (runtime), `crm_owner` (migrations), `crm_platform` (platform ops)
 - **File uploads**: Content-type sniffing by magic bytes, malware scan (ClamAV), 20MB limit, image metadata stripping
@@ -170,6 +172,7 @@ Detailed documentation for each phase:
 | 6 | _Pending write-up_ | Properties, file storage with malware scan |
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
+| 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check |
 
 ---
 
@@ -223,9 +226,9 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 8 (Dashboard and Reports)
-- **Schema version**: Migration 12, schema_phase `'8'`
-- **Backend tests**: 123 (including the 50,000-row import job)
-- **Web tests**: 40 (12 files)
-- **Mobile**: Phase 7 screens added; Flutter/Dart not installed locally so mobile checks were not re-run
+- **Current phase**: Phase 9 (Privacy, retention, settings, onboarding, help and app version check)
+- **Schema version**: Migration 13, schema_phase `'9'`
+- **Backend tests**: 127 (including the 50,000-row import job)
+- **Web tests**: 44 (13 files)
+- **Mobile**: Phase 9 help screen and account deletion request added; Flutter/Dart not installed locally so mobile checks were not run
 - **E2E journeys**: 6 in the suite (1, 2, 3, 4, 6, 7); not re-run in this local pass

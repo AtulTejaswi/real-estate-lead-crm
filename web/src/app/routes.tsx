@@ -15,9 +15,12 @@ import { FollowUpsPage } from '../features/followups/FollowUpsPage';
 import { HomePage } from '../features/home/HomePage';
 import { ImportPage } from '../features/imports/ImportPage';
 import { VisitsPage } from '../features/visits/VisitsPage';
-import { PropertiesPage, SettingsPage } from '../features/shell/ShellPages';
+import { PropertiesPage } from '../features/shell/ShellPages';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
+import { HelpPage } from '../features/help/HelpPage';
+import { AccountDeletionPage } from '../features/help/AccountDeletionPage';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -46,6 +49,8 @@ export const routes: RouteObject[] = [
       { path: 'properties/:id', element: <PropertyDetailPage /> },
       { path: 'reports', element: <ReportsPage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'help', element: <HelpPage /> },
+      { path: 'account-deletion', element: <AccountDeletionPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

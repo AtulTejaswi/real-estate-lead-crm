@@ -11,8 +11,8 @@ part 'round_robin_scope.g.dart';
 
 class RoundRobinScope extends EnumClass {
 
-  @BuiltValueEnumConst(wireName: r'false')
-  static const RoundRobinScope false_ = _$false_;
+  @BuiltValueEnumConst(wireName: r'OFF')
+  static const RoundRobinScope OFF = _$OFF;
   @BuiltValueEnumConst(wireName: r'ORGANIZATION')
   static const RoundRobinScope ORGANIZATION = _$ORGANIZATION;
   @BuiltValueEnumConst(wireName: r'BY_SOURCE')

@@ -881,7 +881,9 @@ public class LeadService {
         }
         String targetName = (String) stageRows.get(0).get("name");
         String targetCategory = (String) stageRows.get(0).get("category");
-        boolean requiresLostReason = Boolean.TRUE.equals(stageRows.get(0).get("requires_lost_reason"));
+        boolean requiresLostReason = Boolean.TRUE.equals(stageRows.get(0).get("requires_lost_reason"))
+                || Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT lost_requires_reason FROM organization WHERE id = ?", Boolean.class, actor.orgId()));
         String currentCategory =
                 current.stage() == null ? "OPEN" : current.stage().category();
         String reason = textField(body, "reason", 500);

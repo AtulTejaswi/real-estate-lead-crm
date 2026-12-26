@@ -59,7 +59,11 @@ public class SecurityConfig {
                                 "/api/v1/attachments/**",
                                 "/api/v1/saved-views/**",
                                 "/api/v1/imports/**",
-                                "/api/v1/exports/**"))
+                                "/api/v1/exports/**",
+                                "/api/v1/settings",
+                                "/api/v1/settings/**",
+                                "/api/v1/privacy-requests/**",
+                                "/api/v1/app-config"))
                 .authorizeHttpRequests(authz -> authz.requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
@@ -68,7 +72,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset",
                                 "/api/v1/auth/invitations/accept",
-                                "/api/v1/auth/mfa/verify")
+                                "/api/v1/auth/mfa/verify",
+                                "/api/v1/app-config")
                         .permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info")
                         .permitAll()
@@ -97,6 +102,10 @@ public class SecurityConfig {
                                 "/api/v1/imports/**",
                                 "/api/v1/exports/**",
                                 "/api/v1/reports/**",
+                                "/api/v1/settings",
+                                "/api/v1/settings/**",
+                                "/api/v1/privacy-requests",
+                                "/api/v1/privacy-requests/**",
                                 "/api/v1/audit-events")
                         .authenticated()
                         .anyRequest()

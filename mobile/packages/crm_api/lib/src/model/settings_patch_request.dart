@@ -36,7 +36,7 @@ abstract class SettingsPatchRequest implements Built<SettingsPatchRequest, Setti
 
   @BuiltValueField(wireName: r'roundRobinScope')
   RoundRobinScope? get roundRobinScope;
-  // enum roundRobinScopeEnum {  false,  ORGANIZATION,  BY_SOURCE,  };
+  // enum roundRobinScopeEnum {  OFF,  ORGANIZATION,  BY_SOURCE,  };
 
   @BuiltValueField(wireName: r'lostRequiresReason')
   bool? get lostRequiresReason;

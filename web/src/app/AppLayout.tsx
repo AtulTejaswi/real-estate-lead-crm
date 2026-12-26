@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { to: '/teams', label: 'Teams' },
   { to: '/audit', label: 'Audit log' },
   { to: '/settings', label: 'Settings' },
+  { to: '/help', label: 'Help' },
 ] as const;
 
 const PUBLIC_PATHS = new Set([
@@ -23,6 +24,7 @@ const PUBLIC_PATHS = new Set([
   '/accept-invitation',
   '/mfa',
   '/mfa-enrol',
+  '/account-deletion',
 ]);
 
 export function AppLayout() {

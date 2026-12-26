@@ -1,12 +1,17 @@
 package com.example.crm.identity;
 
+import com.example.crm.shared.audit.AuditEvent;
+import com.example.crm.shared.audit.AuditEventWriter;
+import com.example.crm.shared.id.Uuids;
 import com.example.crm.shared.security.JwtService;
 import com.example.crm.shared.security.UserContextReloader;
 import com.example.crm.shared.web.ApiException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +31,7 @@ public class AuthService implements UserContextReloader {
     private final long resetLinkTtlMinutes;
     private final MfaService mfaService;
     private final AuthThrottleService authThrottleService;
+    private final AuditEventWriter auditEventWriter;
 
     private final java.util.Map<String, Long> pendingMfaJtis = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, Long> consumedMfaJtis = new java.util.concurrent.ConcurrentHashMap<>();
@@ -39,6 +45,7 @@ public class AuthService implements UserContextReloader {
             EmailSender emailSender,
             MfaService mfaService,
             AuthThrottleService authThrottleService,
+            AuditEventWriter auditEventWriter,
             @Value("${crm.auth.web-base-url:http://localhost:5173}") String webBaseUrl,
             @Value("${crm.auth.reset-link-ttl-minutes:60}") long resetLinkTtlMinutes) {
         this.jdbc = jdbc;
@@ -49,6 +56,7 @@ public class AuthService implements UserContextReloader {
         this.emailSender = emailSender;
         this.mfaService = mfaService;
         this.authThrottleService = authThrottleService;
+        this.auditEventWriter = auditEventWriter;
         this.webBaseUrl = webBaseUrl;
         this.resetLinkTtlMinutes = resetLinkTtlMinutes;
     }
@@ -328,6 +336,63 @@ public class AuthService implements UserContextReloader {
             jdbc.update("UPDATE user_account SET phone_e164 = ? WHERE id = ?", phone, userId);
         }
         return loadMeView(userId, orgId);
+    }
+
+    /**
+     * STORE-01: a user asks for their own account to be deleted. Creates a privacy request of type
+     * ERASURE for the Admin to handle. Only one open deletion request per user is allowed.
+     */
+    @Transactional
+    public void requestAccountDeletion(UUID userId, UUID orgId, String reason) {
+        String cleanReason = reason == null ? null : reason.strip();
+        if (cleanReason != null && cleanReason.length() > 500) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "VALIDATION_FAILED", "reason must be at most 500 characters.");
+        }
+        setTenantContext(orgId);
+        List<Map<String, Object>> users = jdbc.queryForList(
+                "SELECT name, email, phone_e164 FROM user_account WHERE organization_id = ? AND id = ?", orgId, userId);
+        if (users.isEmpty()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication required.");
+        }
+        Long open = jdbc.queryForObject(
+                "SELECT count(*) FROM privacy_request WHERE organization_id = ? AND created_by = ? "
+                        + "AND type = 'ERASURE' AND status IN ('RECEIVED', 'IN_PROGRESS')",
+                Long.class,
+                orgId,
+                userId);
+        if (open != null && open > 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "CONFLICT", "A deletion request is already open for this account.");
+        }
+        Map<String, Object> user = users.get(0);
+        String details = cleanReason == null || cleanReason.isEmpty()
+                ? "Self-service account deletion request."
+                : "Self-service account deletion request. Reason: " + cleanReason;
+        UUID id = Uuids.v7();
+        jdbc.update(
+                "INSERT INTO privacy_request (id, organization_id, type, status, subject_name, subject_phone,"
+                        + " subject_email, details, due_at, created_by, created_at, updated_at)"
+                        + " VALUES (?, ?, 'ERASURE', 'RECEIVED', ?, ?, ?, ?, now() + interval '30 days', ?, now(), now())",
+                id,
+                orgId,
+                user.get("name"),
+                user.get("phone_e164"),
+                user.get("email"),
+                details,
+                userId);
+        String traceId = MDC.get("traceId");
+        auditEventWriter.write(new AuditEvent(
+                orgId,
+                userId,
+                AuditEvent.ActorType.USER,
+                "PRIVACY_REQUEST_CREATED",
+                "privacy_request",
+                id,
+                null,
+                null,
+                traceId == null || traceId.isBlank() ? "no-trace" : traceId,
+                Map.of("type", "ERASURE")));
     }
 
     @Transactional(readOnly = true)

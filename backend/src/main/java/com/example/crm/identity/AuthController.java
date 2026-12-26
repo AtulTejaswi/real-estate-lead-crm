@@ -251,6 +251,16 @@ public class AuthController {
                         jwtService.getUserId(jwt), jwtService.getOrgId(jwt), request.name(), request.phone()));
     }
 
+    @PostMapping("/api/v1/me/deletion-request")
+    public ResponseEntity<Void> requestAccountDeletion(
+            @RequestHeader("Authorization") String authHeader,
+            @RequestBody(required = false) AccountDeletionRequest request) {
+        Jwt jwt = decodeAccessToken(authHeader);
+        authService.requestAccountDeletion(
+                jwtService.getUserId(jwt), jwtService.getOrgId(jwt), request == null ? null : request.reason());
+        return ResponseEntity.accepted().build();
+    }
+
     @GetMapping("/api/v1/me/sessions")
     public ResponseEntity<String> listMySessions(@RequestHeader("Authorization") String authHeader) {
         Jwt jwt = decodeAccessToken(authHeader);
@@ -449,6 +459,8 @@ public class AuthController {
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
 
     public record UpdateMeRequest(String name, String phone) {}
+
+    public record AccountDeletionRequest(String reason) {}
 
     public record ResetLinkResponse(String expiresAt, String resetLink) {}
 }

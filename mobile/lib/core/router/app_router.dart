@@ -3,6 +3,7 @@ import 'package:crm_mobile/features/auth/mfa_enrol_screen.dart';
 import 'package:crm_mobile/features/auth/mfa_screen.dart';
 import 'package:crm_mobile/features/auth/sign_in_screen.dart';
 import 'package:crm_mobile/features/followups/followups_screen.dart';
+import 'package:crm_mobile/features/help/help_screen.dart';
 import 'package:crm_mobile/features/home/home_screen.dart';
 import 'package:crm_mobile/features/leads/bulk_actions_screen.dart';
 import 'package:crm_mobile/features/leads/lead_detail_screen.dart';
@@ -46,6 +47,10 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
       GoRoute(
         path: '/change-password',
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/help',
+        builder: (context, state) => const HelpScreen(),
       ),
       GoRoute(
         path: '/leads/new',

@@ -2,6 +2,20 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 9: Privacy, retention, settings, onboarding, help and app version check
+### Added (2026-12-26)
+- Backend: `V13__settings_privacy.sql` adds organisation settings columns (`retention_months`, `round_robin_scope`, `lost_requires_reason`, `support_contact`, `help_text`), `organization` UPDATE grant, the `privacy_request` table with RLS and grants (28 RLS tables, schema phase 9) and `attachment` DELETE grant.
+- Backend: `settings/SettingsController` + `SettingsService` (`GET/PATCH /settings`, Admin only, `ETag`/`If-Match` with 412, validation, audit `SETTINGS_UPDATED`). `lost_requires_reason` is enforced on moves to LOST in `LeadService.changeStage` and `LeadBulkService` (`CHANGE_STAGE`).
+- Backend: public `appconfig/AppConfigController` (`GET /app-config?platform&version`): version gate against `crm.app-config.platforms`, update message, support contact and help URL; missing version is not gated; invalid platform 400.
+- Backend: `privacy/PrivacyRequestController` + `PrivacyRequestService` (`GET/POST /privacy-requests`, `GET/PATCH /privacy-requests/{id}`, Admin only): 30-day due date, audit events, ERASURE completion erases matched leads, files and history via `PersonalDataErasureService`; DO_NOT_CONTACT completion sets `do_not_contact` and `WITHDRAWN` consent.
+- Backend: `privacy/RetentionService` + daily `RetentionJob` (default `0 30 2 * * *` UTC) purges LOST and archived leads older than `retention_months` per organisation and audits `RETENTION_PURGED`.
+- Backend: STORE-01 `POST /me/deletion-request` creates an ERASURE privacy request for the signed-in user (202; 409 when one is already open).
+- Backend tests: `PrivacySettingsHttpTest` (4 tests); `AuthorizationMatrixTest`, `ContractTest`, `FlywayMigrationTest`, `RowLevelSecurityTest`, `TenantIsolationTest` updated. Contract fix: quoted `'OFF'` in `RoundRobinScope` so YAML does not parse it as boolean false; web generated API types refreshed.
+- Web: `web/src/api/phase9.ts`; real `/settings` page (organisation settings form, privacy request create/list/update, non-Admin message); `/help` page (onboarding steps, app-config support/help/update notice); public `/account-deletion` page; Help navigation entry. 4 new tests in `Phase9Pages.test.tsx` (44 web tests in 13 files).
+- Mobile: `/help` screen (app-config check, onboarding, support, account deletion request), Profile entry, router route, widget test. Not verified locally (Flutter/Dart not installed).
+- Docs: `docs/phase-9/PHASE_9_REPORT.md`, README status, `.env.example` optional Phase 9 variables.
+- Not done: mobile not verified locally; Playwright journeys for Phase 9 not added or run; retention job tested by direct service call, not by cron fire.
+
 ## [Unreleased] - Phase 8: Dashboard and reports
 ### Added (2026-12-26)
 - Backend: `V12__reports.sql` adds `lead.imported_at` and a partial index and sets schema phase 8 (no new tables; 27 RLS tables). `ImportService` sets `imported_at = now()` on imported leads so REP-02 shows imported leads separately.

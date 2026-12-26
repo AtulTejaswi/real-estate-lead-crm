@@ -214,7 +214,9 @@ class TenantIsolationTest {
                 new Call("POST", "/api/v1/users/" + userId + "/deactivate", "{\"reassignToUserId\":null}", "\"0\""),
                 new Call("POST", "/api/v1/users/" + userId + "/reset-link", null, null),
                 new Call("PATCH", "/api/v1/teams/" + teamId, "{\"name\":\"Hack\"}", null),
-                new Call("DELETE", "/api/v1/teams/" + teamId, null, null));
+                new Call("DELETE", "/api/v1/teams/" + teamId, null, null),
+                new Call("GET", "/api/v1/privacy-requests/" + userId, null, null),
+                new Call("PATCH", "/api/v1/privacy-requests/" + userId, "{\"outcome\":\"Hack\"}", "\"0\""));
         for (Call call : calls) {
             assertStatus(404, call.method(), call.path(), call.body(), call.ifMatch(), admin);
         }
@@ -300,6 +302,7 @@ class TenantIsolationTest {
                         "notification",
                         "one_time_token",
                         "pipeline_stage",
+                        "privacy_request",
                         "property",
                         "property_type",
                         "refresh_session",

@@ -6,14 +6,14 @@ part of 'round_robin_scope.dart';
 // BuiltValueGenerator
 // **************************************************************************
 
-const RoundRobinScope _$false_ = const RoundRobinScope._('false_');
+const RoundRobinScope _$OFF = const RoundRobinScope._('OFF');
 const RoundRobinScope _$ORGANIZATION = const RoundRobinScope._('ORGANIZATION');
 const RoundRobinScope _$BY_SOURCE = const RoundRobinScope._('BY_SOURCE');
 
 RoundRobinScope _$valueOf(String name) {
   switch (name) {
-    case 'false_':
-      return _$false_;
+    case 'OFF':
+      return _$OFF;
     case 'ORGANIZATION':
       return _$ORGANIZATION;
     case 'BY_SOURCE':
@@ -24,12 +24,12 @@ RoundRobinScope _$valueOf(String name) {
 }
 
 final BuiltSet<RoundRobinScope> _$values = BuiltSet<RoundRobinScope>(
-  const <RoundRobinScope>[_$false_, _$ORGANIZATION, _$BY_SOURCE],
+  const <RoundRobinScope>[_$OFF, _$ORGANIZATION, _$BY_SOURCE],
 );
 
 class _$RoundRobinScopeMeta {
   const _$RoundRobinScopeMeta();
-  RoundRobinScope get false_ => _$false_;
+  RoundRobinScope get OFF => _$OFF;
   RoundRobinScope get ORGANIZATION => _$ORGANIZATION;
   RoundRobinScope get BY_SOURCE => _$BY_SOURCE;
   RoundRobinScope valueOf(String name) => _$valueOf(name);
@@ -47,12 +47,12 @@ Serializer<RoundRobinScope> _$roundRobinScopeSerializer =
 class _$RoundRobinScopeSerializer
     implements PrimitiveSerializer<RoundRobinScope> {
   static const Map<String, Object> _toWire = const <String, Object>{
-    'false_': 'false',
+    'OFF': 'OFF',
     'ORGANIZATION': 'ORGANIZATION',
     'BY_SOURCE': 'BY_SOURCE',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
-    'false': 'false_',
+    'OFF': 'OFF',
     'ORGANIZATION': 'ORGANIZATION',
     'BY_SOURCE': 'BY_SOURCE',
   };

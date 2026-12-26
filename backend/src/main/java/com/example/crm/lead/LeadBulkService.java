@@ -105,7 +105,11 @@ public class LeadBulkService {
                 Map<String, Object> stage = validateStage(actor, stageId);
                 stageName = (String) stage.get("name");
                 stageCategory = (String) stage.get("category");
-                requiresLostReason = Boolean.TRUE.equals(stage.get("requires_lost_reason"));
+                requiresLostReason = Boolean.TRUE.equals(stage.get("requires_lost_reason"))
+                        || Boolean.TRUE.equals(jdbc.queryForObject(
+                                "SELECT lost_requires_reason FROM organization WHERE id = ?",
+                                Boolean.class,
+                                actor.orgId()));
                 reason = optionalString(body, "reason", 500);
                 lostReasonId = nullableUuid(body, "lostReasonId");
                 if ("LOST".equals(stageCategory)) {

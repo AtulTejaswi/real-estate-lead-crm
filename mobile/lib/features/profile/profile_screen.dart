@@ -26,6 +26,11 @@ class ProfileScreen extends StatelessWidget {
           title: const Text('Forgot password'),
           onTap: () => context.push('/forgot-password'),
         ),
+        ListTile(
+          leading: const Icon(Icons.menu_book_outlined),
+          title: const Text('Help & getting started'),
+          onTap: () => context.push('/help'),
+        ),
       ],
     );
   }

@@ -688,6 +688,62 @@ class ContractTest {
                 call("GET", "/api/v1/reports/agents", null, agentToken, null, null);
         assertValid(validator, "/reports/agents", "GET", reportAgentsForbidden, 403);
 
+        // Settings and public app config (Phase 9, SET-01..SET-08).
+        HttpResponse<String> settings = call("GET", "/api/v1/settings", null, admin, null, null);
+        assertValid(validator, "/settings", "GET", settings, 200);
+        HttpResponse<String> settingsPatch = call(
+                "PATCH",
+                "/api/v1/settings",
+                "{\"businessName\":\"Acme Realty Pvt\",\"currency\":\"INR\",\"retentionMonths\":24,"
+                        + "\"roundRobinScope\":\"ORGANIZATION\",\"lostRequiresReason\":false,"
+                        + "\"supportContact\":\"support@acme-realty.com\",\"helpText\":\"Getting started\"}",
+                admin,
+                "\"0\"",
+                null);
+        assertValid(validator, "/settings", "PATCH", settingsPatch, 200);
+        HttpResponse<String> appConfig =
+                call("GET", "/api/v1/app-config?platform=ANDROID&version=0.1.0", null, null, null, null);
+        assertValid(validator, "/app-config", "GET", appConfig, 200);
+
+        // Privacy requests and own account deletion (SET-05, STORE-01).
+        HttpResponse<String> createPrivacy = call(
+                "POST",
+                "/api/v1/privacy-requests",
+                "{\"type\":\"ACCESS\",\"subjectName\":\"Contract Subject\","
+                        + "\"subjectEmail\":\"subject@example.com\",\"details\":\"Please share my data\"}",
+                admin,
+                null,
+                null);
+        assertValid(validator, "/privacy-requests", "POST", createPrivacy, 201);
+        String privacyId = extractField(createPrivacy.body(), "id");
+        HttpResponse<String> privacyList =
+                call("GET", "/api/v1/privacy-requests?status=RECEIVED", null, admin, null, null);
+        assertValid(validator, "/privacy-requests", "GET", privacyList, 200);
+        HttpResponse<String> privacyGet = call("GET", "/api/v1/privacy-requests/" + privacyId, null, admin, null, null);
+        assertValid(validator, "/privacy-requests/{id}", "GET", privacyGet, 200);
+        HttpResponse<String> privacyPatch = call(
+                "PATCH",
+                "/api/v1/privacy-requests/" + privacyId,
+                "{\"status\":\"IN_PROGRESS\",\"outcome\":\"Working on it\"}",
+                admin,
+                "\"0\"",
+                null);
+        assertValid(validator, "/privacy-requests/{id}", "PATCH", privacyPatch, 200);
+        HttpResponse<String> privacyComplete = call(
+                "PATCH",
+                "/api/v1/privacy-requests/" + privacyId,
+                "{\"status\":\"COMPLETED\",\"outcome\":\"Data shared\"}",
+                admin,
+                "\"1\"",
+                null);
+        assertValid(validator, "/privacy-requests/{id}", "PATCH", privacyComplete, 200);
+        HttpResponse<String> deletionRequest =
+                call("POST", "/api/v1/me/deletion-request", "{\"reason\":\"Leaving\"}", agentToken, null, null);
+        assertValid(validator, "/me/deletion-request", "POST", deletionRequest, 202);
+        HttpResponse<String> deletionAgain =
+                call("POST", "/api/v1/me/deletion-request", "{\"reason\":\"Leaving\"}", agentToken, null, null);
+        assertValid(validator, "/me/deletion-request", "POST", deletionAgain, 409);
+
         // Audit route and forbidden error shape.
         HttpResponse<String> audit = call("GET", "/api/v1/audit-events", null, admin, null, null);
         assertValid(validator, "/audit-events", "GET", audit, 200);

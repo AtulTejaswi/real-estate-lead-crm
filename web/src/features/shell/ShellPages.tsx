@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { ShellPlaceholder } from '../../components/ShellPlaceholder';
 import { Link } from 'react-router';
 import {
   archiveProperty,
@@ -227,15 +226,5 @@ export function PropertiesPage() {
         </table>
       ) : null}
     </section>
-  );
-}
-
-export function SettingsPage() {
-  return (
-    <ShellPlaceholder
-      title="Settings"
-      phase="Phase 9"
-      description="Business profile, stages, sources, retention and privacy requests will appear here."
-    />
   );
 }
