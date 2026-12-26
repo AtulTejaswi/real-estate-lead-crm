@@ -1,0 +1,16 @@
+name: Install Trivy 0.77.0
+description: Download and verify the Trivy 0.77.0 binary and add it to PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Trivy 0.77.0 (checksum verified)
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/bin"
+        curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
+          https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+        echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+        tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+        chmod +x "$RUNNER_TEMP/bin/trivy"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

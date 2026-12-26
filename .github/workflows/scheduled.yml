@@ -1,7 +1,8 @@
-name: Scheduled security scan
+name: Scheduled security scan and image rebuild
 
 on:
   schedule:
+    - cron: "0 5 * * 1"
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
@@ -32,16 +33,28 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Install Trivy 0.77.0
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
-            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
-          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
-          chmod +x "$RUNNER_TEMP/bin/trivy"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-trivy
       - name: Trivy scan
         run: |
           trivy fs --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret,misconfig \
             --skip-dirs web/node_modules --skip-dirs '**/.dart_tool' .
+
+  rebuild:
+    name: Rebuild images and scan for new CVEs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-trivy
+      - name: Build api and web images
+        run: |
+          docker build --pull -t crm-scheduled-api:main backend
+          docker build --pull -t crm-scheduled-web:main web
+      - name: Trivy image scan (api, fails on CRITICAL/HIGH)
+        run: |
+          trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret \
+            crm-scheduled-api:main
+      - name: Trivy image scan (web, fails on CRITICAL/HIGH)
+        run: |
+          trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret \
+            crm-scheduled-web:main
