@@ -1,51 +1,116 @@
 # Real Estate Lead Management CRM
 
-A multi-tenant CRM (Customer Relationship Management) app built for real-estate businesses. Agents use a mobile app, admins and managers use a web dashboard, and everything connects to a Spring Boot API backed by PostgreSQL.
+A lead management app for real-estate businesses. A lead is a person who asks about a property. Agents use a mobile app. Admins and managers use a web dashboard. Both talk to one shared server that keeps each business's data separate.
 
 **The goal: no enquiry is left without a next action.**
 
----
-
-## 📊 Current Status (Phase 9 Backend, Web & Mobile)
-
-| Phase | Status | What was built |
-|-------|--------|----------------|
-| **Phase 0-2** | ✅ Done | Tenancy, identity, access control, user/team management |
-| **Phase 3** | ✅ Done | Full lead lifecycle (CRUD, assign, archive, restore, delete, notes, contacts, timeline) |
-| **Phase 4** | ✅ Done | Pipeline board (Kanban), audit events, settings |
-| **Phase 5** | ✅ Done | Follow-ups, site visits, in-app reminders, Home screen |
-| **Phase 6** | ✅ Done | Property records, lead→property links, file uploads with malware scan |
-| **Phase 7** | ✅ Done | CSV import/export jobs, saved views, bulk actions, duplicate merge (mobile screens unverified locally) |
-| **Phase 8** | ✅ Done | Dashboard figures and reports (by stage, by source, monthly trend, conversion cohorts, agent performance) |
-| **Phase 9** | ✅ Done | Privacy requests, retention job, organisation settings, onboarding, help, app version check (mobile unverified locally) |
-| **Phase 10+** | 🔜 Next | Hardening, staging and release |
+This README has two parts. The first part explains what the product does today in plain words. The second part explains how to run and check the code.
 
 ---
 
-## 🧩 What This App Does
+## ✅ What Is Done Today (through Phase 9)
 
-### For Real-Estate Agents (Mobile)
-- **Capture leads** from phone enquiries and walk-ins
-- **Track every lead** with a clear status (New → Interested → Visited → Negotiation → Converted/Lost)
+| Phase | Status | What it gives the business |
+|-------|--------|----------------------------|
+| **Phase 0-2** | ✅ Done | A private workspace for each real-estate business. Sign-in, three roles (Admin, Manager, Agent), users and teams. |
+| **Phase 3** | ✅ Done | Full lead handling: add, edit, assign, archive, restore, delete, notes, contacts and the lead's history. |
+| **Phase 4** | ✅ Done | A pipeline board that shows every lead by stage. An audit log that records who changed what. |
+| **Phase 5** | ✅ Done | Follow-up tasks, site visits, in-app reminders and a Home screen with overdue and due-today work. |
+| **Phase 6** | ✅ Done | Property records, links from leads to properties, and file uploads with a virus scan and expiring download links. |
+| **Phase 7** | ✅ Done | CSV import and export, saved views (saved filters), bulk actions and duplicate merge. Mobile screens for these exist but were not checked on this machine. |
+| **Phase 8** | ✅ Done | Reports: dashboard figures and tables by stage, source, month, conversion and agent. |
+| **Phase 9** | ✅ Done | Privacy requests, automatic data clean-up (retention), organisation settings, onboarding and help, an app version check, and an account deletion request. Mobile help screen exists but was not checked on this machine. |
+| **Phase 10+** | 🔜 Next | Security hardening, staging setup and release. |
+
+---
+
+## 🧩 What the Product Does Today
+
+### For Real-Estate Agents (Mobile App)
+- **Capture leads** from phone calls and walk-ins
+- **Track each lead** by stage: New → Interested → Visited → Negotiation → Converted or Lost
 - **Schedule follow-ups** so no enquiry goes stale
-- **Schedule site visits** with property links and outcome tracking
-- **View the Home screen** for overdue items, today's tasks, and upcoming visits
-- **Upload files** (photos, documents) linked to leads and properties
+- **Schedule site visits**, link a property and record the result
+- **See the Home screen** for overdue work, tasks due today and upcoming visits
+- **Upload files** (photos, documents) for leads and properties
+- **Ask for account deletion** from the Help screen (sent to an Admin for handling)
 
-### For Admins & Managers (Web Dashboard)
-- **Manage users and teams** with role-based access (Admin, Manager, Agent)
-- **View pipeline board** showing all leads by stage (Kanban)
-- **Track activities** with a full audit trail
-- **Manage properties** with location, price, status, and linked leads
-- **Upload and download files** securely with expiring signed links
-- **Generate reports**: dashboard figures and tables by stage, by source, monthly trend, conversion cohorts and per-agent performance
-- **Manage settings, privacy requests and help**: organisation settings, privacy request handling with lead erasure, onboarding/help page, app version notice
+### For Admins and Managers (Web Dashboard)
+- **Manage users and teams** with roles: Admin, Manager, Agent
+- **See every lead** on the pipeline board and in a searchable list
+- **Follow the audit trail** of who changed what and when
+- **Manage properties** with location, price, status and linked leads
+- **Upload and download files** safely with short-lived signed links
+- **Import leads from a CSV file** and fix bad rows before import
+- **Export leads, follow-ups and visits** to CSV
+- **Save views and run bulk actions** (assign, change stage, add or remove tags)
+- **Merge duplicate leads** and keep one clean record
+- **See reports**: dashboard figures and tables by stage, source, month, conversion and agent
+- **Run the organisation settings** (Phase 9):
+  - Business name, timezone and currency
+  - How long to keep old Lost or archived leads (retention), 1 to 120 months
+  - Whether a Lost move needs a reason
+  - Round-robin scope setting (saved in settings)
+  - Support contact and help text
+  - Two people cannot overwrite each other by mistake: a stale save is refused with a clear message
+- **Handle privacy requests** (Phase 9):
+  - Record a request: access, export, correction, erasure, do-not-contact, grievance or nomination
+  - Set a status and an outcome. The due date is 30 days after the request
+  - **Completing an erasure request** deletes the matching leads, their files and their history
+  - **Completing a do-not-contact request** marks matching leads as do-not-contact and withdraws consent
+- **Keep data only as long as needed** (Phase 9):
+  - A daily job erases Lost and archived leads older than the retention period
+  - Each clean-up writes an audit record with counts, but no contact details
+- **Get a version check** (Phase 9):
+  - The app asks the server whether its version is still supported
+  - An old version gets an update message, a support contact and a help link
+- **See onboarding and help** (Phase 9):
+  - A Help page lists quick-start steps, the support contact, the help site and the app version
+  - If an update is needed, the Help page shows the update message
+
+### For Customers and Account Holders (Phase 9)
+- **A public account deletion page** (`/account-deletion`) explains how to ask for account and data deletion from the mobile app or by email
+- **A signed-in user can request deletion** from the mobile Help screen. The request goes to an Admin as an erasure privacy request. A user can have only one open request at a time
 
 ### Key Features
-- **Multi-tenant**: Each real-estate business gets its own isolated data space
-- **Row-level security**: PostgreSQL enforces data isolation at the database level
-- **File security**: Type-checking by content (not just extension), malware scanning, 20MB limit, expiring download links
-- **Property linking**: Leads can be linked to properties they're interested in
+- **One private space per business**: Every real-estate business sees only its own data
+- **Database-level separation**: PostgreSQL row-level security blocks access to another business's rows
+- **File safety**: Type check by file content, virus scan, 20 MB limit and expiring download links
+- **Audit trail**: The log cannot be edited by the running app
+- **Settings are safe to change**: Optimistic locking (a version check on save) stops silent overwrites
+
+---
+
+## 🧪 What the End-to-End Journeys Check
+
+The Playwright journeys drive the real web app in a browser against a fresh stack. All 9 journeys pass on a fresh stack.
+
+| Journey | What it proves |
+|---------|----------------|
+| **1** | The first Admin sets up two-factor sign-in, creates a team, invites an Agent and a Manager, and both sign in |
+| **2** | An Agent adds a lead, gets a duplicate warning for the same phone, and schedules a follow-up |
+| **3** | The Agent completes a follow-up, schedules a site visit, records the visit outcome, converts the lead and sees the timeline |
+| **4** | The Agent marks a lead Lost with a reason, and a Manager reopens it |
+| **6** | A CSV import keeps good rows, reports a bad row, skips a duplicate and imports the rest |
+| **7** | When an Admin deactivates a user, that user is cut off on the next page and on a direct link |
+| **8** (Phase 9) | An Admin updates organisation settings, reloads the page and sees the saved values |
+| **9** (Phase 9) | An Admin adds a lead, creates an erasure privacy request for its phone, completes it, and the lead is gone from search |
+| **10** (Phase 9) | The public version check says an old app must update and a current app does not; a bad platform is refused; `/account-deletion` is public and `/help` needs sign-in; the Help page shows onboarding, support contact and the update notice |
+
+---
+
+## 🔜 What Is Still Left
+
+| Item | Status | What it means for the business |
+|------|--------|--------------------------------|
+| **Phase 10: hardening, staging and release** | Not started | Security hardening, a staging environment and the first release are still to do |
+| **Mobile app checks** | Not verified on this machine | Flutter and Dart are not installed here. The mobile code and its tests exist, including the Phase 9 help screen, but they were not compiled or run locally |
+| **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test only, and that test was not run here |
+| **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
+| **Retention job run** | Tested directly, not by the clock | The daily clean-up was tested by calling it directly. It was not tested by waiting for the daily schedule to fire |
+| **Round-robin scope setting** | Saved only | The setting is stored and validated, but lead assignment behaviour was not changed in Phase 9 |
+| **Graphical charts** | Not built | Reports are tables only. No chart library was added |
+| **Phase 6 report write-up** | Pending | The Phase 6 work is done, but `docs/phase-6/` has no report yet |
 
 ---
 
@@ -53,13 +118,13 @@ A multi-tenant CRM (Customer Relationship Management) app built for real-estate 
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 13 migrations) |
-| `web/` | React 19 + Vite 8 + TypeScript 6 web console |
-| `mobile/` | Flutter 3.50.4 app (Riverpod, go_router, generated Dart API client) |
+| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 13 migrations) |
+| `web/` | Web dashboard: React 19 + Vite 8 + TypeScript 6 |
+| `mobile/` | Mobile app: Flutter 3.50.4 (Riverpod, go_router, generated API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
 | `design/` | Design tokens, generator, README |
-| `docs/` | Requirements, security, ADRs, phase reports |
-| `infra/` | Docker Compose, nginx config, scripts |
+| `docs/` | Requirements, security, decisions and phase reports |
+| `infra/` | Docker Compose, nginx config and scripts |
 
 ---
 
@@ -76,8 +141,8 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs Flyway migrations at start (13 migrations, schema phase 9)
-- Services: PostgreSQL, SeaweedFS (storage), ClamAV (malware scan), API, Web (nginx)
+- The API container runs database migrations at start (13 migrations, schema phase 9)
+- Services: PostgreSQL, SeaweedFS (file storage), ClamAV (virus scan), API, Web (nginx)
 
 ---
 
@@ -107,6 +172,7 @@ DB_MIGRATION_PASSWORD=change-me-local-only \
 - Leads: `GET/POST /api/v1/leads`
 - Properties: `GET/POST /api/v1/properties`
 - Files: `POST /api/v1/attachments`
+- Phase 9: `GET/PATCH /api/v1/settings`, `GET/POST /api/v1/privacy-requests`, `PATCH /api/v1/privacy-requests/{id}`, public `GET /api/v1/app-config`, `POST /api/v1/me/deletion-request`
 
 ### Web (React/Vite)
 
@@ -129,6 +195,14 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 
 > **Note:** Flutter is not installed on this machine. Mobile code exists but is unverified locally.
 
+### End-to-End Tests (Playwright)
+
+```bash
+bash infra/scripts/run-e2e.sh
+```
+
+The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 9 journeys. It removes the stack and its data when it ends.
+
 ---
 
 ## 📋 Prerequisites
@@ -136,7 +210,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 | Tool | Version | Needed For |
 |------|---------|-----------|
 | Java (Temurin) | 25 LTS | Backend |
-| Docker + Compose v2 | Latest | Local stack, migration tests |
+| Docker + Compose v2 | Latest | Local stack, database tests, E2E |
 | Node.js | 26.15.1 LTS | Web |
 | npm | Latest | Web |
 | Flutter | 3.50.4 | Mobile |
@@ -146,33 +220,34 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 
 ---
 
-## 🔒 Security Highlights
+## 🔒 Security and Privacy Highlights
 
 - **Row-level security** on 28 tenant tables (PostgreSQL RLS)
-- **Composite foreign keys** prevent cross-tenant data leaks
-- **Least-privilege roles**: `crm_app` (runtime), `crm_owner` (migrations), `crm_platform` (platform ops)
-- **File uploads**: Content-type sniffing by magic bytes, malware scan (ClamAV), 20MB limit, image metadata stripping
-- **Expiring download links**: HMAC-SHA256 signed URLs with 15-minute TTL
-- **Audit trail**: Append-only audit log, append-only for runtime role
-- **No secrets in repo**: `.env` ignored, `.env.example` has fake values only
+- **Composite foreign keys** stop links between rows of different businesses
+- **Least-privilege database roles**: `crm_app` (running app), `crm_owner` (migrations), `crm_platform` (platform tasks)
+- **File uploads**: Type check by content, virus scan (ClamAV), 20 MB limit, image metadata stripped
+- **Expiring download links**: Signed URLs valid for 15 minutes
+- **Audit trail**: Append-only log; the running app cannot edit it
+- **Privacy erasure**: Deletes matching leads, files and history; the audit log keeps counts without contact details
+- **No secrets in the repo**: `.env` is ignored and `.env.example` holds fake values only
 
 ---
 
 ## 📁 Phase Reports
 
-Detailed documentation for each phase:
+Detailed write-ups for each phase:
 
 | Phase | Report | Key Deliverables |
 |-------|--------|-----------------|
 | 0-1 | `docs/phase-0/PHASE_0_REPORT.md`, `docs/phase-1/PHASE_1_REPORT.md` | Foundation, tenancy |
 | 2 | `docs/phase-2/` | Identity, access control |
-| 3 | `docs/phase-3/PHASE_3_REPORT.md` | Lead lifecycle (CRUD, assign, archive, restore, delete, notes, contacts, timeline) |
-| 4 | `docs/phase-4/PHASE_4_REPORT.md` | Pipeline board (Kanban), audit events, settings |
+| 3 | `docs/phase-3/PHASE_3_REPORT.md` | Lead lifecycle (add, edit, assign, archive, restore, delete, notes, contacts, timeline) |
+| 4 | `docs/phase-4/PHASE_4_REPORT.md` | Pipeline board (Kanban), audit trail |
 | 5 | `docs/phase-5/PHASE_5_REPORT.md` | Follow-ups, site visits, reminders, Home screen |
-| 6 | _Pending write-up_ | Properties, file storage with malware scan |
+| 6 | _Pending write-up_ | Properties, file storage with virus scan |
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
-| 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check |
+| 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
 
 ---
 
@@ -210,12 +285,16 @@ Backend environment variables:
 | `SERVER_PORT` | 8080 | API port |
 | `STORAGE_DIR` | — | File storage directory |
 | `STORAGE_MAX_SIZE_BYTES` | 20MB | Max upload size |
+| `APP_UPDATE_MESSAGE` | Built-in message | Message shown when an app must update (optional) |
+| `APP_HELP_URL` | Empty | Help site link in the app config (optional) |
+| `APP_SUPPORT_CONTACT` | Empty | Support contact in the app config (optional) |
+| `RETENTION_CRON` | `0 30 2 * * *` (02:30 UTC daily) | When the retention clean-up runs (optional) |
 
 ---
 
 ## 📚 More Documentation
 
-- **Master Plan**: `docs/MASTER_PLAN.md` (binding requirement IDs, tests, phases)
+- **Master Plan**: `docs/MASTER_PLAN.md` (requirement IDs, tests, phases)
 - **Requirements**: `docs/requirements/requirements.md`
 - **Design**: `docs/design/erd.md`, `docs/design/wireframes.md`
 - **Security**: `docs/security/`, `docs/privacy/data-inventory.md`
