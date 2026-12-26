@@ -52,7 +52,7 @@ These cannot be finished from this machine or by code alone:
 | TLS / hosting | Deploy staging on a real server, add HTTPS, HSTS, certificate renewal, automatic security updates, SSH keys-only, firewall, real secret store (`server-hardening.md`) | Human with hosting access | Yes |
 | Backups | Encrypted disks, scheduled offsite encrypted backups, restore drill on staging with time recorded | Human with hosting access | Yes |
 | Monitoring | External uptime monitor, log shipping with 12-month retention, alerts for TLS expiry, API errors, lockouts, disk/CPU; on-call owner | Human with hosting and chat access | Yes |
-| Supply chain | Trivy/OSV/SBOM and image scan on the release tag; review any new findings | Human runs CI/release; accounts if needed | Yes before release tag |
+| Supply chain | Trivy/OSV/SBOM and image scan on the release tag; review any new findings (CI `release` job is ready; first real tag run pending) | Human pushes the release tag and reviews findings | Yes before release tag |
 | Secrets | Generate real production secrets, rotate them, store offline | Human (key versioning is now implemented) | Yes |
 | Mobile | Build, sign and test the app on real Android and iOS devices (including logout cache clear, app-switcher privacy, TalkBack/VoiceOver) | Human with Flutter/Dart, device and store accounts | Yes |
 | Accessibility | WCAG 2.2 AA audit of web and equivalent mobile check with screen readers | Outside tester or trained human | Recommended before beta |
@@ -88,7 +88,7 @@ monitor with API stopped + ALERT_WEBHOOK_URL
 1. Book the penetration test and fix its findings.
 2. Deploy staging with the staging override and host TLS (`docs/runbooks/staging-deploy.md`).
 3. Run `infra/scripts/staging-check.sh` against the staging HTTPS URL, then the restore drill and `infra/loadtest/read-load.js` / soak runs on staging (`docs/runbooks/performance-and-soak-test.md`).
-4. Run the full hardening checklist (`docs/runbooks/server-hardening.md`), the release-tag image scan/SBOM, the mobile device checks, the accessibility audit and the lawyer review.
+4. Run the full hardening checklist (`docs/runbooks/server-hardening.md`), push the release tag so CI runs the image scan and SBOM, then the mobile device checks, the accessibility audit and the lawyer review.
 
 ## 6. Full local test pass (26 Dec 2026)
 

@@ -8,7 +8,7 @@ Status: prepared 26 Dec 2026. Do not tag or deploy until Phase 11 exit criteria 
 - [ ] Phase 11: staging, UAT and two-week beta passed.
 - [ ] Tenant isolation, authorisation matrix, contract, RLS and migration gates green on the release commit.
 - [ ] Backend, web and mobile formatting, lint, type, test and build checks green.
-- [ ] Trivy, OSV-Scanner, licence check and CycloneDX SBOM run on the release tag; new findings reviewed.
+- [ ] Trivy, OSV-Scanner, licence check and CycloneDX SBOM run on the release tag; new findings reviewed. Evidence: CI `security` job (source SBOM `sbom-cyclonedx`) and `release` job (image scans, image SBOMs and image IDs in `release-sbom-<tag>`) on the tag push.
 - [ ] Backup restore drill passed on staging with the time recorded.
 - [ ] Privacy policy, DPA, sub-processor list and breach runbook reviewed by a lawyer.
 - [ ] Product name, domain and app identifiers (D2) confirmed; placeholder identifiers replaced.

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -15,6 +16,8 @@ concurrency:
 jobs:
   backend:
     name: Backend - format, Error Prone, tests, migration, package
+    # Release tags run the security and release jobs only.
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,6 +33,7 @@ jobs:
 
   web:
     name: Web - format, lint, types, tests, build
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -60,6 +64,7 @@ jobs:
 
   mobile:
     name: Mobile - format, analyze, tests
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -84,6 +89,7 @@ jobs:
 
   e2e:
     name: E2E - Playwright journeys 1, 2, 3, 4 and 7 on Compose stack
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -112,6 +118,7 @@ jobs:
 
   generated:
     name: Contracts, design tokens and generated clients are in sync
+    if: github.event_name != 'push' || github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -229,4 +236,48 @@ jobs:
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
+          if-no-files-found: error
+
+  release:
+    name: Release - build images, image scan and SBOM
+    # Runs only for release tags (v*). The security job also runs on the tag and
+    # produces the source SBOM (sbom-cyclonedx). This job adds the image scans
+    # and image SBOMs required by the release checklist.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Trivy 0.77.0 (checksum verified)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+          chmod +x "$RUNNER_TEMP/bin/trivy"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Build api and web images from the tag
+        run: |
+          mkdir -p release-sbom
+          docker build --pull -t "crm-release-api:${GITHUB_REF_NAME}" backend
+          docker build --pull -t "crm-release-web:${GITHUB_REF_NAME}" web
+          docker image inspect --format '{{.Id}}' "crm-release-api:${GITHUB_REF_NAME}" > release-sbom/api-image-id.txt
+          docker image inspect --format '{{.Id}}' "crm-release-web:${GITHUB_REF_NAME}" > release-sbom/web-image-id.txt
+      - name: Trivy image scan (api, fails on CRITICAL/HIGH)
+        run: |
+          trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret \
+            "crm-release-api:${GITHUB_REF_NAME}"
+      - name: Trivy image scan (web, fails on CRITICAL/HIGH)
+        run: |
+          trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret \
+            "crm-release-web:${GITHUB_REF_NAME}"
+      - name: Image SBOM (CycloneDX)
+        run: |
+          trivy image --format cyclonedx --output release-sbom/api.cdx.json "crm-release-api:${GITHUB_REF_NAME}"
+          trivy image --format cyclonedx --output release-sbom/web.cdx.json "crm-release-web:${GITHUB_REF_NAME}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sbom-${{ github.ref_name }}
+          path: release-sbom/
           if-no-files-found: error

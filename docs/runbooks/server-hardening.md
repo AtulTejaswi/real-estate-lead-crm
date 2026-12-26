@@ -38,7 +38,7 @@ After this is live, repeat `security-check.sh` against HTTPS and record the head
 - [ ] Reverse proxy/TLS renewal logs checked; certificate expires in more than 30 days.
 - [ ] Server timezone and NTP used; `RETENTION_CRON` runs in UTC.
 - [ ] Real secrets generated (not the `.env.example` values), stored in the hosting secret store, rotated per `docs/runbooks/key-rotation.md`.
-- [ ] Trivy/OSV scans and SBOM run in CI for the release tag; container image scan on the built API and web images.
+- [ ] Trivy/OSV scans and SBOM run in CI for the release tag; container image scan on the built API and web images. Ready in CI: pushing a `v*` tag runs the `security` job (source scans and source SBOM) and the `release` job (builds both images, scans them with Trivy, uploads image SBOMs as `release-sbom-<tag>`). Tick this box after the first real release-tag run.
 - [ ] Production profile active (`SPRING_PROFILES_ACTIVE=prod`) with JSON logs shipped to the log service; local DEBUG profile never used.
 - [ ] Seed/bootstrap code refused in production; only fictional data in development and staging.
 - [ ] Rate limits reviewed for the real IP setup (single client IP vs behind a load balancer; `X-Forwarded-For` trusted only from the proxy).

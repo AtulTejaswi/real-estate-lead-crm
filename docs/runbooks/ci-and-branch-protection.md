@@ -4,7 +4,7 @@ Phase 1 deliverable: repository, branch protection and CI for all three apps, sc
 
 ## 1. CI workflow (`.github/workflows/ci.yml`)
 
-Triggers: pull requests to any branch, and pushes to `main`. Permissions: `contents: read` only. Concurrency cancels older runs on the same ref.
+Triggers: pull requests to any branch, pushes to `main`, and release tags `v*`. On a release tag only `security` and `release` run; the other jobs skip tags because the tagged commit already passed them on `main`. Permissions: `contents: read` only. Concurrency cancels older runs on the same ref.
 
 | Job | Runner | What it runs | Gate |
 |---|---|---|---|
@@ -12,9 +12,10 @@ Triggers: pull requests to any branch, and pushes to `main`. Permissions: `conte
 | `web` | ubuntu-latest, Node 26.15.1 | `npm ci`, then `format:check`, `lint`, `typecheck`, `test`, `build` | Fails on any error |
 | `mobile` | ubuntu-latest, Flutter 3.50.4 | `flutter pub get`, `dart format --set-exit-if-changed`, `flutter analyze`, `flutter test` | Fails on any error or analyzer finding |
 | `generated` | ubuntu-latest, Python 3.12, Java 25, Node 26, Flutter 3.50.4 | `python design/generate_tokens.py --check`; `python infra/scripts/validate_openapi.py`; regenerate web client (`npm run generate:api`) and Dart client (`mobile/tool/generate_api.sh`), then `git diff --exit-code` on generated folders | Fails if tokens, OpenAPI or a generated client is out of date or invalid |
-| `security` | ubuntu-latest, Temurin 25, Node 26 | gitleaks 8.30.1 (planted-secret test + repository history), `python infra/scripts/check-licences.py`, OSV-Scanner 2.8.1 (all lockfiles), `./mvnw dependency:resolve` in `backend` to fill the local Maven cache (Trivy reads it instead of fetching POMs from Maven Central, which rate-limits shared runner IPs), Trivy 0.77.0 (vuln/secret/misconfig, fails on CRITICAL/HIGH), CycloneDX SBOM uploaded as artifact | Fails on a leaked secret, a planted secret that gitleaks misses, forbidden/unclear licence, or a CRITICAL/HIGH finding |
+| `security` | ubuntu-latest, Temurin 25, Node 26 | Runs on every trigger, including release tags. gitleaks 8.30.1 (planted-secret test + repository history), `python infra/scripts/check-licences.py`, OSV-Scanner 2.8.1 (all lockfiles), `./mvnw dependency:resolve` in `backend` to fill the local Maven cache (Trivy reads it instead of fetching POMs from Maven Central, which rate-limits shared runner IPs), Trivy 0.77.0 (vuln/secret/misconfig, fails on CRITICAL/HIGH), CycloneDX source SBOM uploaded as artifact `sbom-cyclonedx` | Fails on a leaked secret, a planted secret that gitleaks misses, forbidden/unclear licence, or a CRITICAL/HIGH finding |
+| `release` | ubuntu-latest, Docker, Trivy 0.77.0 | Runs only on `v*` tags. Builds the `api` and `web` images from the tag, scans both images with Trivy (`vuln,secret`, fails on CRITICAL/HIGH), writes image IDs and image CycloneDX SBOMs, and uploads them as artifact `release-sbom-<tag>` | Fails on a CRITICAL/HIGH finding in either image; the SBOMs and image IDs are the supply-chain evidence for the release |
 
-Pinned scanner versions: gitleaks 8.30.1 (MIT), OSV-Scanner 2.8.1 (Apache-2.0), Trivy 0.77.0 (Apache-2.0). Each download in the security job is checked with a pinned SHA-256 hash before use. Bump version and hash together in the workflow when updating. Each job has a timeout (10 to 20 minutes).
+Pinned scanner versions: gitleaks 8.30.1 (MIT), OSV-Scanner 2.8.1 (Apache-2.0), Trivy 0.77.0 (Apache-2.0). Each download in the security and release jobs is checked with a pinned SHA-256 hash before use. Bump version and hash together in the workflow when updating. Each job has a timeout (10 to 45 minutes).
 
 ## 2. Branch protection for `main` (GitHub, owner action after pushing the repo)
 
@@ -82,6 +83,18 @@ curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/ins
 /tmp/trivy-bin/trivy fs --format cyclonedx --output sbom.cdx.json --scanners license --skip-dirs web/node_modules --skip-dirs '**/.dart_tool' .
 ```
 
+### Release tag image scan and SBOM (same steps as the `release` job)
+
+```bash
+TAG="v1.0.0"   # the release tag
+docker build --pull -t "crm-release-api:${TAG}" backend
+docker build --pull -t "crm-release-web:${TAG}" web
+/tmp/trivy-bin/trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret "crm-release-api:${TAG}"
+/tmp/trivy-bin/trivy image --exit-code 1 --severity CRITICAL,HIGH --scanners vuln,secret "crm-release-web:${TAG}"
+/tmp/trivy-bin/trivy image --format cyclonedx --output api.cdx.json "crm-release-api:${TAG}"
+/tmp/trivy-bin/trivy image --format cyclonedx --output web.cdx.json "crm-release-web:${TAG}"
+```
+
 ## 4. Status and limits
 
 - The workflow ran on GitHub for the first time on 22 Dec 2026 (commit `1af420c`). Four jobs passed; `security` failed at the Trivy step: Trivy tried to fetch Maven POMs from Maven Central and got HTTP 429 from the shared runner IP. Fixed in commit `5f2ad3a`: the `security` job now sets up Temurin 25 and runs `./mvnw -B -ntp dependency:resolve` in `backend` before Trivy, so Trivy reads the local Maven cache. The full run on `5f2ad3a` passed all five jobs (`backend`, `web`, `mobile`, `generated`, `security`; run 51148203847). Before that, local verification (22 Dec 2026) covered backend, web and mobile checks, tokens/OpenAPI checks, client regeneration idempotence, the licence script, the secret-scan script (including the planted-secret test), OSV-Scanner, Trivy fs (vuln/secret/misconfig) and CycloneDX SBOM generation. Fixed after local scans: README gitleaks false positive (reworded), dev-only npm advisories (overrides for cross-spawn 7.1.1, js-yaml 4.3.2, semver 7.8.6), Trivy DS-0002 on `web/Dockerfile` (`USER 101`). See `docs/phase-1/PHASE_1_REPORT.md`.
@@ -90,4 +103,5 @@ curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/ins
 - Phase 2 slice S0 (23 Dec 2026) added migrations V2 to V5, the database logins (`crm_owner` migration/owner login, `crm_app` runtime login, `crm_platform` reserved for Phase 3, PLAT-01) and the row-level security harness. `./mvnw -B -ntp verify` passed locally with 20 tests, 0 skipped, including `FlywayMigrationTest` (1) and `RowLevelSecurityTest` (9) on Testcontainers PostgreSQL 18. Details: `docs/phase-2/PHASE_2_PROGRESS.md`.
 - Phase 2 slice S1 (23 Dec 2026) added the first-admin command, audit writer, password policy/hasher and UUIDv7 helper with `spring-security-crypto` and `bcprov-jdk18on`. Local `./mvnw -B -ntp verify`: 48 tests, 0 skipped; the built jar was run against a throwaway PostgreSQL 18 container (first run exit 0, second run exit 1). Details: `docs/phase-2/PHASE_2_PROGRESS.md` section 5.
 - iOS and Android release builds need macOS/Xcode and the Android SDK; they belong to the release phases (Phase 10/12). CI in Phase 1 runs analyzer and widget tests only.
+- Release-tag supply chain (26 Dec 2026): the `release` job was added to `.github/workflows/ci.yml` for `v*` tags. It builds the `api` and `web` images, scans both images with Trivy 0.77.0 (fails on CRITICAL/HIGH), and uploads image CycloneDX SBOMs plus image IDs as `release-sbom-<tag>`. The `security` job now also runs on tags, so gitleaks, the licence check, OSV-Scanner, Trivy fs and the source SBOM run on the tag too. The workflow YAML and its shell steps were checked locally; the job itself has not run on a tag yet (no release tag exists).
 - Update this file and the workflow together when a gate is added or a scanner version changes.
