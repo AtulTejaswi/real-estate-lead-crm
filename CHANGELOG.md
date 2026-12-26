@@ -3,6 +3,9 @@
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
 ## [Unreleased] - Phase 10: Hardening (started, local part)
+### Added (2026-12-26, staging server setup list)
+- Runbook `docs/runbooks/staging-server-setup.md`: short copy-paste command list for a fresh Ubuntu 24.04 host (host update, deploy user, SSH keys only, firewall, Docker, Caddy TLS, `.env.staging` with generated secrets, stack start, first Admin bootstrap, post-deploy checks) and the exact list of details to collect from the owner. `docs/runbooks/staging-deploy.md` links to it, fixes the `ps` command (no `-p crm-local`) and notes `-T` for piped bootstrap passwords; `docs/phase-11/PHASE_11_PLAN.md` lists the new runbook.
+- Verification: all 13 shell blocks in the new runbook pass `bash -n`; the Caddyfile `sed` line was tested against `infra/tls/Caddyfile.example`. The commands have not been run on a real server yet.
 ### Added (2026-12-26)
 - Ops scripts: `infra/scripts/backup.sh` (PostgreSQL dump + attachment/storage volumes + manifest + SHA256, optional AES-256 encryption), `infra/scripts/restore-drill.sh` (isolated restore, API health and app-config check, per-table row count compare, cleanup), `infra/scripts/monitor.sh` (edge/API/DB/container health, disk, backup age, token scan; optional alert webhook with recovery message), `infra/scripts/security-check.sh` (edge headers, actuator block, internal ports, non-root containers, pinned images, env/git checks, API log scan, optional login throttle probe).
 - Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-alerts.md`, `docs/runbooks/server-hardening.md`, `docs/runbooks/key-rotation.md`; `docs/phase-10/PHASE_10_REPORT.md` with what was verified locally and what needs a human or outside tester; `docs/security/security-checklist.md` updated (S-04..S-11 status and new section 8).

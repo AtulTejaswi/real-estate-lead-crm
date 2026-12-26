@@ -1,6 +1,6 @@
 # Staging deploy and UAT runbook
 
-Status: written 26 Dec 2026 for Phase 10/11. These steps need a real Linux host, a domain name and hosting access. They cannot be done from the development machine.
+Status: written 26 Dec 2026 for Phase 10/11. These steps need a real Linux host, a domain name and hosting access. They cannot be done from the development machine. Short copy-paste command list: `docs/runbooks/staging-server-setup.md`.
 
 ## 1. Before you start
 
@@ -75,6 +75,8 @@ docker compose --env-file .env.staging -f infra/compose/docker-compose.yml \
   --password-stdin
 ```
 
+If the password is piped (not typed at a prompt), add `-T` to `docker compose run` so it does not wait for a terminal.
+
 ## 5. Post-deploy checks
 
 ```bash
@@ -87,7 +89,7 @@ Then:
 
 ```bash
 # Container health and resource use
-docker compose -p crm-local --env-file .env.staging \
+docker compose --env-file .env.staging \
   -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.staging.yml ps
 
 # Backup and restore drill against staging (record the restore time)
