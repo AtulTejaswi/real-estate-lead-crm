@@ -20,7 +20,7 @@ This README has two parts. The first part explains what the product does today i
 | **Phase 7** | ✅ Done | CSV import and export, saved views (saved filters), bulk actions and duplicate merge. Mobile screens for these exist but were not checked on this machine. |
 | **Phase 8** | ✅ Done | Reports: dashboard figures and tables by stage, source, month, conversion and agent. |
 | **Phase 9** | ✅ Done | Privacy requests, automatic data clean-up (retention), organisation settings, onboarding and help, an app version check, and an account deletion request. Mobile help screen exists but was not checked on this machine. |
-| **Phase 10** | 🟡 Started | Security hardening: local backup, restore drill, health monitor, security checks and runbooks are done. Penetration test, real server/TLS, offsite backups and outside checks are still to do. |
+| **Phase 10** | 🟡 Started | Security hardening: local backup, restore drill, health monitor, security checks, MFA key rotation, staging TLS config and runbooks are done. Penetration test, real server deployment, offsite backups and outside checks are still to do. |
 | **Phase 11+** | 🔜 Next | Staging, UAT, beta and release. |
 
 ---
@@ -104,7 +104,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Item | Status | What it means for the business |
 |------|--------|--------------------------------|
-| **Phase 10: hardening, staging and release** | Started (local part done) | Local backup, restore drill, health monitor, security checks and runbooks are done. Still left: penetration test by an outside tester, HTTPS and HSTS on a real server, encrypted offsite backups, external monitoring and log storage, staging deployment and the first release. See `docs/phase-10/PHASE_10_REPORT.md` |
+| **Phase 10: hardening, staging and release** | Started (local part and code follow-ups done) | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan, mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
 | **Mobile app checks** | Not verified on this machine | Flutter and Dart are not installed here. The mobile code and its tests exist, including the Phase 9 help screen, but they were not compiled or run locally |
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test only, and that test was not run here |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
@@ -119,7 +119,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 13 migrations) |
+| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 14 migrations) |
 | `web/` | Web dashboard: React 19 + Vite 8 + TypeScript 6 |
 | `mobile/` | Mobile app: Flutter 3.50.4 (Riverpod, go_router, generated API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -142,7 +142,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs database migrations at start (13 migrations, schema phase 9)
+- The API container runs database migrations at start (14 migrations, schema phase 10)
 - Services: PostgreSQL, SeaweedFS (file storage), ClamAV (virus scan), API, Web (nginx)
 
 ---
@@ -205,7 +205,15 @@ bash infra/scripts/monitor.sh                 # health, disk, backup age and tok
 bash infra/scripts/security-check.sh          # local security evidence (add --rate-limit to probe login limits)
 ```
 
-Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-alerts.md`, `docs/runbooks/server-hardening.md`, `docs/runbooks/key-rotation.md`.
+After staging is deployed behind HTTPS (see `docs/runbooks/staging-deploy.md`):
+
+```bash
+bash infra/scripts/staging-check.sh https://<staging-host>
+K6_BASE_URL=https://<staging-host> K6_ORG=... K6_EMAIL=... K6_PASSWORD='...' \
+  k6 run infra/loadtest/read-load.js
+```
+
+Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-alerts.md`, `docs/runbooks/server-hardening.md`, `docs/runbooks/key-rotation.md`, `docs/runbooks/staging-deploy.md`, `docs/runbooks/performance-and-soak-test.md`.
 
 ### End-to-End Tests (Playwright)
 
@@ -260,7 +268,10 @@ Detailed write-ups for each phase:
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 | 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
-| 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, hardening runbooks, human/outside-tester list (in progress) |
+| 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, MFA key rotation, staging config, hardening runbooks, human/outside-tester list (in progress) |
+| 11 | `docs/phase-11/PHASE_11_PLAN.md` | Staging, UAT and beta plan (needs hosting and pilot users) |
+| 12 | `docs/phase-12/RELEASE_CHECKLIST.md` | Release gate, production deploy, store release checklist |
+| 13 | `docs/phase-13/LAUNCH_PLAN.md` | Commercial launch, onboarding, exit and support plan |
 
 ---
 
@@ -318,9 +329,9 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 10 started (local hardening: backup, restore drill, monitoring, security checks); Phase 9 complete
-- **Schema version**: Migration 13, schema_phase `'9'`
-- **Backend tests**: 128 (including the 50,000-row import job)
+- **Current phase**: Phase 10 started (local hardening and code follow-ups done; staging deploy needs a host); Phases 0-9 complete
+- **Schema version**: Migration 14, schema_phase `'10'`
+- **Backend tests**: 130 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)
 - **Mobile**: Phase 9 help screen and account deletion request added; Flutter/Dart not installed locally so mobile checks were not run
 - **E2E journeys**: 9 in the suite (1, 2, 3, 4, 6, 7, 8, 9, 10); all 9 pass on a fresh Compose stack

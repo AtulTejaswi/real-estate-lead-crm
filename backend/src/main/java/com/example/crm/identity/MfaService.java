@@ -37,7 +37,7 @@ public class MfaService {
 
     public record EnrollResult(String status, String otpAuthUri, String secret, List<String> recoveryCodes) {}
 
-    private record Credential(UUID id, String secretEncrypted, String status, Long lastUsedStep) {}
+    private record Credential(UUID id, String secretEncrypted, int keyVersion, String status, Long lastUsedStep) {}
 
     private record RecoveryRow(UUID id, String codeHash) {}
 
@@ -81,20 +81,24 @@ public class MfaService {
             }
             String secret = Totp.generateSecret();
             byte[] encrypted = secretCipher.encrypt(secret.getBytes(StandardCharsets.US_ASCII));
+            int keyVersion = secretCipher.currentKeyVersion();
             if (existing.isEmpty()) {
                 jdbc.update(
-                        "INSERT INTO mfa_credential (id, organization_id, user_id, secret_encrypted, status)"
-                                + " VALUES (?, ?, ?, ?, 'PENDING')",
+                        "INSERT INTO mfa_credential"
+                                + " (id, organization_id, user_id, secret_encrypted, key_version, status)"
+                                + " VALUES (?, ?, ?, ?, ?, 'PENDING')",
                         Uuids.v7(),
                         orgId,
                         userId,
-                        encrypted);
+                        encrypted,
+                        keyVersion);
             } else {
                 jdbc.update(
-                        "UPDATE mfa_credential SET secret_encrypted = ?, status = 'PENDING',"
+                        "UPDATE mfa_credential SET secret_encrypted = ?, key_version = ?, status = 'PENDING',"
                                 + " last_used_step = NULL, confirmed_at = NULL, updated_at = now(),"
                                 + " version = version + 1 WHERE organization_id = ? AND id = ?",
                         encrypted,
+                        keyVersion,
                         orgId,
                         existing.get(0).id());
             }
@@ -217,11 +221,12 @@ public class MfaService {
 
     private List<Credential> loadCredentials(UUID orgId, UUID userId) {
         return jdbc.query(
-                "SELECT id, secret_encrypted, status, last_used_step FROM mfa_credential"
+                "SELECT id, secret_encrypted, key_version, status, last_used_step FROM mfa_credential"
                         + " WHERE organization_id = ? AND user_id = ?",
                 (rs, rowNum) -> new Credential(
                         rs.getObject("id", UUID.class),
                         java.util.Base64.getEncoder().encodeToString(rs.getBytes("secret_encrypted")),
+                        rs.getInt("key_version"),
                         rs.getString("status"),
                         rs.getObject("last_used_step") != null ? rs.getLong("last_used_step") : null),
                 orgId,
@@ -230,7 +235,7 @@ public class MfaService {
 
     private String decryptSecret(Credential credential) {
         byte[] encrypted = java.util.Base64.getDecoder().decode(credential.secretEncrypted());
-        return new String(secretCipher.decrypt(encrypted), StandardCharsets.US_ASCII);
+        return new String(secretCipher.decrypt(credential.keyVersion(), encrypted), StandardCharsets.US_ASCII);
     }
 
     private String organizationName(UUID orgId) {

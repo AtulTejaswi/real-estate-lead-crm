@@ -1,0 +1,26 @@
+# Host-level TLS terminator for staging/production (example, copy and edit the domain).
+# Caddy gets and renews Let's Encrypt certificates automatically and redirects HTTP to HTTPS.
+# The CRM web container binds only to 127.0.0.1:8080 (see docker-compose.staging.yml).
+#
+# Install Caddy on the host, put this file at /etc/caddy/Caddyfile, then:
+#   sudo systemctl reload caddy
+# Check: curl -sI https://crm.example.com/healthz | grep -i strict-transport-security
+staging.example.com {
+    encode zstd gzip
+
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Forwarded-Proto https
+        header_up X-Real-IP {remote_host}
+    }
+
+    header {
+        # HSTS is also sent by the web edge; keep it here too so it survives any future edge change.
+        Strict-Transport-Security "max-age=63072000; includeSubDomains"
+        -Server
+    }
+
+    log {
+        output file /var/log/caddy/crm-access.log
+        format json
+    }
+}

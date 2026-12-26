@@ -34,4 +34,33 @@ class SecretCipherTest {
         byte[] valid = cipher.encrypt("secret".getBytes(StandardCharsets.US_ASCII));
         assertThatThrownBy(() -> other.decrypt(valid)).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void rotatesKeysWhileOldVersionStillDecrypts() {
+        String newKey = "YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXowMTIzNDU=";
+        SecretCipher oldCipher = new SecretCipher(KEY);
+        SecretCipher rotated = new SecretCipher(newKey, 4, "1:" + KEY);
+        byte[] plaintext = "JBSWY3DPEHPK3PXP".getBytes(StandardCharsets.US_ASCII);
+
+        byte[] oldData = oldCipher.encrypt(plaintext);
+        assertThat(rotated.currentKeyVersion()).isEqualTo(4);
+        assertThat(new String(rotated.decrypt(1, oldData), StandardCharsets.US_ASCII))
+                .isEqualTo("JBSWY3DPEHPK3PXP");
+        assertThatThrownBy(() -> rotated.decrypt(4, oldData)).isInstanceOf(IllegalStateException.class);
+
+        byte[] newData = rotated.encrypt(plaintext);
+        assertThat(new String(rotated.decrypt(4, newData), StandardCharsets.US_ASCII))
+                .isEqualTo("JBSWY3DPEHPK3PXP");
+        assertThatThrownBy(() -> rotated.decrypt(2, newData)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> oldCipher.decrypt(newData)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void rejectsBadRotationConfiguration() {
+        assertThatThrownBy(() -> new SecretCipher(KEY, 1, "1:" + KEY)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new SecretCipher(KEY, 0, "")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new SecretCipher(KEY, 2, "not-a-pair")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new SecretCipher(KEY, 2, "1:" + "not-base64"))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

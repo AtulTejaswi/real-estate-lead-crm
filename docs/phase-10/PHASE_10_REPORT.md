@@ -27,6 +27,15 @@ Scope of this slice: monitoring, backup, restore and security checklist items th
 - `docs/security/security-checklist.md` sections 1 and 8 updated with the Phase 10 local evidence and remaining gaps.
 - `README.md` status, local hardening commands and remaining-work list updated.
 
+### Code follow-ups done (26 Dec 2026)
+
+- **MFA encryption key rotation (LEAD/security):** `V14__mfa_key_version.sql` adds `mfa_credential.key_version` (schema phase 10). `SecretCipher` now accepts a current key version and optional old keys (`version:base64`, comma separated), encrypts with the current key and decrypts rows with the version stored on the row. `MfaService` stores and reads the version. `application.yml`, Compose and `.env.example` carry the new variables; `docs/runbooks/key-rotation.md` has the rotation steps. `SecretCipherTest` has 4 tests (encrypt/decrypt, tamper/wrong key, rotation with an old key, bad configuration).
+- **Default Spring user disabled:** `spring.autoconfigure.exclude` removes `UserDetailsServiceAutoConfiguration`, so startup no longer prints a generated security password. Authentication is JWT-only.
+- **Staging configuration:** `infra/compose/docker-compose.staging.yml` (production logging profile, HTTPS cookies, required real secrets, staging edge), `infra/nginx/staging-web.conf` (HSTS plus the same headers and limits as local), `infra/tls/Caddyfile.example` (host TLS with automatic certificates and HTTP to HTTPS redirect).
+- **Checks and plans:** `infra/scripts/staging-check.sh` (HTTPS health, API through the edge, actuator 404, security headers, no version banner, HTTP to HTTPS redirect, certificate expiry), `infra/loadtest/read-load.js` (bounded read-load k6 script for staging), `docs/runbooks/staging-deploy.md`, `docs/runbooks/performance-and-soak-test.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md`.
+
+Verification for these follow-ups: backend compile and Spotless passed; `SecretCipherTest` 4 tests, `FlywayMigrationTest` (14 migrations, schema phase 10) and `MfaHttpTest` 2 tests passed with Docker. `staging-web.conf` passed `nginx -t` and the staging Compose override passed `docker compose config`. `staging-check.sh` syntax passed; it has not been run against a real HTTPS host and `read-load.js` has not been run yet.
+
 ## 2. Test conditions
 
 - Tested on an isolated Compose project `crm-hardening` (port 18085), built from the current images, with a bootstrapped Admin and a probe attachment file. The project and its volumes were removed after the checks.
@@ -44,13 +53,12 @@ These cannot be finished from this machine or by code alone:
 | Backups | Encrypted disks, scheduled offsite encrypted backups, restore drill on staging with time recorded | Human with hosting access | Yes |
 | Monitoring | External uptime monitor, log shipping with 12-month retention, alerts for TLS expiry, API errors, lockouts, disk/CPU; on-call owner | Human with hosting and chat access | Yes |
 | Supply chain | Trivy/OSV/SBOM and image scan on the release tag; review any new findings | Human runs CI/release; accounts if needed | Yes before release tag |
-| Secrets | Generate real production secrets, rotate them, store offline; decide key versioning for `MFA_ENCRYPTION_KEY` | Human (and a small code change for MFA key versioning) | Yes |
+| Secrets | Generate real production secrets, rotate them, store offline | Human (key versioning is now implemented) | Yes |
 | Mobile | Build, sign and test the app on real Android and iOS devices (including logout cache clear, app-switcher privacy, TalkBack/VoiceOver) | Human with Flutter/Dart, device and store accounts | Yes |
 | Accessibility | WCAG 2.2 AA audit of web and equivalent mobile check with screen readers | Outside tester or trained human | Recommended before beta |
 | Performance | Load test and soak test on staging against targets | Human with a staging stack and k6 | Recommended before beta |
 | Legal / privacy | Lawyer review of privacy notice, DPA, sub-processor list, breach runbook, consent per lead source | Lawyer | Yes (Phase 9 exit rule) |
 | Product decisions | Product name, domain, app identifiers (D2), store accounts, reviewer demo account | Owner | Yes before store release |
-| Local follow-up | Disable Spring Boot's unused default user auto-configuration (it logs a "generated security password" line at startup) | Developer | No, small hardening |
 
 ## 4. Commands and results (26 Dec 2026)
 
@@ -78,6 +86,6 @@ monitor with API stopped + ALERT_WEBHOOK_URL
 ## 5. Next steps in Phase 10
 
 1. Book the penetration test and fix its findings.
-2. Add staging TLS/reverse-proxy config and deploy staging (Phase 10/11).
-3. Run the full hardening checklist on staging, then schedule the restore drill and load/soak tests.
-4. Add MFA key versioning and disable Spring Boot's default generated user before the release tag.
+2. Deploy staging with the staging override and host TLS (`docs/runbooks/staging-deploy.md`).
+3. Run `infra/scripts/staging-check.sh` against the staging HTTPS URL, then the restore drill and `infra/loadtest/read-load.js` / soak runs on staging (`docs/runbooks/performance-and-soak-test.md`).
+4. Run the full hardening checklist (`docs/runbooks/server-hardening.md`), the release-tag image scan/SBOM, the mobile device checks, the accessibility audit and the lawyer review.

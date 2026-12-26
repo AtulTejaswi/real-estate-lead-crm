@@ -33,6 +33,10 @@ spring:
     multipart:
       max-file-size: 25MB
       max-request-size: 26MB
+  autoconfigure:
+    # No default in-memory user: authentication is JWT-only and the generated password log line is noise.
+    exclude:
+      - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
 
 crm:
   auth:
@@ -43,6 +47,9 @@ crm:
     reset-link-ttl-minutes: 60
     invitation-link-ttl-days: 7
     mfa-encryption-key: ${MFA_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    # Key rotation: bump the version and list old keys as version:base64, comma separated.
+    mfa-encryption-key-version: ${MFA_ENCRYPTION_KEY_VERSION:1}
+    mfa-encryption-old-keys: ${MFA_ENCRYPTION_OLD_KEYS:}
     lockout:
       max-failures: 5
       base-seconds: 30

@@ -39,16 +39,16 @@ class FlywayMigrationTest {
 
         flyway.migrate();
 
-        assertThat(flyway.info().applied()).hasSize(13);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("13");
+        assertThat(flyway.info().applied()).hasSize(14);
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("14");
         assertThat(flyway.info().pending()).isEmpty();
 
         flyway.migrate();
-        assertThat(flyway.info().applied()).hasSize(13);
+        assertThat(flyway.info().applied()).hasSize(14);
 
         try (Connection connection = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD)) {
             assertThat(queryString(connection, "SELECT value FROM app_metadata WHERE key = 'schema_phase'"))
-                    .isEqualTo("9");
+                    .isEqualTo("10");
             assertThat(queryInt(
                             connection, "SELECT count(*) FROM pg_extension WHERE extname IN ('pgcrypto', 'pg_trgm')"))
                     .isEqualTo(2);

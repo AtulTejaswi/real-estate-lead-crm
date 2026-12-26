@@ -114,7 +114,7 @@ Working-status update, not a compliance claim. Full report and the human/outside
 | Backup and restore | `infra/scripts/backup.sh`, `infra/scripts/restore-drill.sh`; drill passed plain and encrypted on an isolated stack (35 table rows / attachment entries matched) | Local done; production offsite/encrypted backups pending (human) |
 | Monitoring and alerts | `infra/scripts/monitor.sh`; healthy run passed, stopped-API run failed 3 checks and posted one alert, restart posted recovery; `docs/runbooks/monitoring-and-alerts.md` | Local script verified; external uptime monitor, log shipping and on-call pending (human) |
 | Edge headers, actuator, ports, non-root, pinned images | `infra/scripts/security-check.sh`: 18 PASS with `--rate-limit` on an isolated stack | Local evidence; TLS/HSTS on a real host pending (human) |
-| Log redaction | API log scan for tokens, password fields, emails: clean (note: Spring Boot still logs an unused "generated security password" line; disable default user auto-configuration in a follow-up) | Local scan passes; log pipeline retention pending |
-| Key rotation | `docs/runbooks/key-rotation.md`; MFA encryption key versioning is a follow-up code change | Documented; production rotation is a human step |
+| Log redaction | API log scan for tokens, password fields, emails: clean; Spring Boot default user auto-configuration disabled (no generated security password line) | Local scan passes; log pipeline retention pending |
+| Key rotation | `docs/runbooks/key-rotation.md`; MFA encryption key versioning implemented (`V14`, `SecretCipher` current + old key versions, `SecretCipherTest` 4 tests) | Documented and tested; production rotation is a human step |
 | Server hardening | `docs/runbooks/server-hardening.md` | Checklist ready; real server provisioning pending (human) |
 | Penetration test, accessibility audit, load/soak | Not started | Outside tester / human |

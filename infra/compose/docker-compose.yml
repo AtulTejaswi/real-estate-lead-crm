@@ -74,6 +74,10 @@ services:
       CLAMAV_PORT: "3310"
       STORAGE_DIR: /data/files
       FILES_SIGNING_KEY: ${FILES_SIGNING_KEY:-change-me-local-only-files-signing-key}
+      # MFA secret encryption key rotation (see docs/runbooks/key-rotation.md).
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      MFA_ENCRYPTION_KEY_VERSION: ${MFA_ENCRYPTION_KEY_VERSION:-1}
+      MFA_ENCRYPTION_OLD_KEYS: ${MFA_ENCRYPTION_OLD_KEYS:-}
     volumes:
       - files-data:/data/files
     depends_on:
