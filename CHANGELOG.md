@@ -2,6 +2,14 @@
 
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
+## [Unreleased] - Phase 10: Hardening (started, local part)
+### Added (2026-12-26)
+- Ops scripts: `infra/scripts/backup.sh` (PostgreSQL dump + attachment/storage volumes + manifest + SHA256, optional AES-256 encryption), `infra/scripts/restore-drill.sh` (isolated restore, API health and app-config check, per-table row count compare, cleanup), `infra/scripts/monitor.sh` (edge/API/DB/container health, disk, backup age, token scan; optional alert webhook with recovery message), `infra/scripts/security-check.sh` (edge headers, actuator block, internal ports, non-root containers, pinned images, env/git checks, API log scan, optional login throttle probe).
+- Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-alerts.md`, `docs/runbooks/server-hardening.md`, `docs/runbooks/key-rotation.md`; `docs/phase-10/PHASE_10_REPORT.md` with what was verified locally and what needs a human or outside tester; `docs/security/security-checklist.md` updated (S-04..S-11 status and new section 8).
+- `.gitignore` ignores `backups/`; README Phase 10 status, local hardening commands and remaining-work list updated.
+- Verified on isolated project `crm-hardening`: plain and encrypted backup + restore drill PASSED (35 tables), monitor passed and alerted on a stopped API then posted recovery, security check passed 18/18 with `--rate-limit`.
+- Not included (needs human/outside tester): penetration test, staging TLS/HSTS and real server hardening, encrypted offsite backups, external uptime monitor and log pipeline, release-tag image scan/SBOM, mobile device checks, accessibility audit, load/soak tests, lawyer review, product identifiers. Follow-ups: disable Spring Boot default generated user log line; MFA encryption key versioning.
+
 ## [Unreleased] - Phase 9: Privacy, retention, settings, onboarding, help and app version check
 ### Added (2026-12-26)
 - Backend: `V13__settings_privacy.sql` adds organisation settings columns (`retention_months`, `round_robin_scope`, `lost_requires_reason`, `support_contact`, `help_text`), `organization` UPDATE grant, the `privacy_request` table with RLS and grants (28 RLS tables, schema phase 9) and `attachment` DELETE grant.

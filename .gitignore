@@ -33,3 +33,6 @@ Thumbs.db
 *.log
 coverage/
 sbom.cdx.json
+
+# Local backups (hold personal data; never commit)
+backups/

@@ -20,7 +20,8 @@ This README has two parts. The first part explains what the product does today i
 | **Phase 7** | ✅ Done | CSV import and export, saved views (saved filters), bulk actions and duplicate merge. Mobile screens for these exist but were not checked on this machine. |
 | **Phase 8** | ✅ Done | Reports: dashboard figures and tables by stage, source, month, conversion and agent. |
 | **Phase 9** | ✅ Done | Privacy requests, automatic data clean-up (retention), organisation settings, onboarding and help, an app version check, and an account deletion request. Mobile help screen exists but was not checked on this machine. |
-| **Phase 10+** | 🔜 Next | Security hardening, staging setup and release. |
+| **Phase 10** | 🟡 Started | Security hardening: local backup, restore drill, health monitor, security checks and runbooks are done. Penetration test, real server/TLS, offsite backups and outside checks are still to do. |
+| **Phase 11+** | 🔜 Next | Staging, UAT, beta and release. |
 
 ---
 
@@ -103,7 +104,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Item | Status | What it means for the business |
 |------|--------|--------------------------------|
-| **Phase 10: hardening, staging and release** | Not started | Security hardening, a staging environment and the first release are still to do |
+| **Phase 10: hardening, staging and release** | Started (local part done) | Local backup, restore drill, health monitor, security checks and runbooks are done. Still left: penetration test by an outside tester, HTTPS and HSTS on a real server, encrypted offsite backups, external monitoring and log storage, staging deployment and the first release. See `docs/phase-10/PHASE_10_REPORT.md` |
 | **Mobile app checks** | Not verified on this machine | Flutter and Dart are not installed here. The mobile code and its tests exist, including the Phase 9 help screen, but they were not compiled or run locally |
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test only, and that test was not run here |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
@@ -195,6 +196,17 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 
 > **Note:** Flutter is not installed on this machine. Mobile code exists but is unverified locally.
 
+### Phase 10 Local Hardening Checks
+
+```bash
+bash infra/scripts/backup.sh                  # back up database and files to backups/<time>/
+bash infra/scripts/restore-drill.sh           # restore the newest backup in a separate stack and compare
+bash infra/scripts/monitor.sh                 # health, disk, backup age and token scan (use --watch to repeat)
+bash infra/scripts/security-check.sh          # local security evidence (add --rate-limit to probe login limits)
+```
+
+Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-alerts.md`, `docs/runbooks/server-hardening.md`, `docs/runbooks/key-rotation.md`.
+
 ### End-to-End Tests (Playwright)
 
 ```bash
@@ -248,6 +260,7 @@ Detailed write-ups for each phase:
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 | 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
+| 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, hardening runbooks, human/outside-tester list (in progress) |
 
 ---
 
@@ -305,7 +318,7 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 9 (Privacy, retention, settings, onboarding, help and app version check)
+- **Current phase**: Phase 10 started (local hardening: backup, restore drill, monitoring, security checks); Phase 9 complete
 - **Schema version**: Migration 13, schema_phase `'9'`
 - **Backend tests**: 128 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)

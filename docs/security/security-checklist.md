@@ -11,14 +11,14 @@ ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 
 | S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0); updated for Phase 2 S7 (section 7) |
 | S-02 | Server-side validation; parameterised queries only | 2-3 | Bean validation + unit tests; sort/filter allow-list; SAST | Open |
 | S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Phase 2: matrix, isolation and route-coverage tests pass for 23 implemented routes; 3 planned session routes pending (section 7) |
-| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2 | Nginx config tests, ZAP baseline, header test | Open |
-| S-05 | Rate and request-size limits at Nginx and application | 2 | Nginx config, app throttling tests, k6 | Phase 2: Nginx limits and throttling tests done; bounded k6 script added but not run (section 7) |
-| S-06 | Secrets outside Git; secret scanning; key rotation documented | 1 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Open |
-| S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Open |
-| S-08 | Logs exclude passwords, tokens and contact details | 2 | Log redaction allow-list + log-scan test | Open |
-| S-09 | Containers run non-root, pinned images; DB and storage not public | 1 | Dockerfile review, Trivy, Compose network review | Open |
-| S-10 | Server hardening: SSH keys only, firewall, automatic updates | 1, 10 | Provisioning script + server checklist | Open |
-| S-11 | Dependency, container and licence scans; SBOM per release | 1 | CI gates (OSV-Scanner, Trivy, licence check, CycloneDX SBOM) | Open |
+| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2, 10 | Nginx config tests, ZAP baseline, header test | Partial (Phase 10): local edge headers and CSP verified by `security-check.sh`; TLS and HSTS need staging (`docs/runbooks/server-hardening.md`) |
+| S-05 | Rate and request-size limits at Nginx and application | 2, 10 | Nginx config, app throttling tests, k6 | Phase 2: Nginx limits and throttling tests done; Phase 10: local `security-check.sh --rate-limit` probe returns 429; bounded k6 script added, run on staging pending (section 7) |
+| S-06 | Secrets outside Git; secret scanning; key rotation documented | 1, 10 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Partial (Phase 10): env files ignored and placeholders checked by `security-check.sh`, rotation runbook added (`docs/runbooks/key-rotation.md`); production secrets and rotation are human steps |
+| S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Local part done (Phase 10): `backup.sh` (optional AES-256) and `restore-drill.sh` pass plain and encrypted; production disk encryption and offsite copies pending (`docs/runbooks/backup-and-restore.md`) |
+| S-08 | Logs exclude passwords, tokens and contact details | 2, 10 | Log redaction allow-list + log-scan test | Local scan done (Phase 10): API logs have no tokens, password fields or emails (`security-check.sh`, `monitor.sh`); staging log shipping pending |
+| S-09 | Containers run non-root, pinned images; DB and storage not public | 1, 10 | Dockerfile review, Trivy, Compose network review | Local evidence (Phase 10): api uid 10001, web uid 101, only web port published on loopback, Compose images pinned (`security-check.sh`); image scan and host network pending |
+| S-10 | Server hardening: SSH keys only, firewall, automatic updates | 1, 10 | Provisioning script + server checklist | Checklist written (`docs/runbooks/server-hardening.md`); needs a real server (human) |
+| S-11 | Dependency, container and licence scans; SBOM per release | 1, 10 | CI gates (OSV-Scanner, Trivy, licence check, CycloneDX SBOM) | CI gates exist (`docs/runbooks/ci-and-branch-protection.md`); image scan and SBOM on the release tag are release steps (human) |
 | S-12 | Signed mobile releases, obfuscation, no secrets in apps | 1, 12 | CI signing config, artifact scan, review | Open |
 | S-13 | Mobile: clear cached data on logout/revocation; screen privacy in app switcher | 2-5 | Widget/e2e tests + device check | Open |
 | S-14 | Independent penetration test before first paying customer | 10 | External report + retest | Open |
@@ -104,3 +104,17 @@ This is a working-status update, not a compliance claim. Evidence from the repos
 | Web session cutoff on revocation | `AppLayout` validates `/me` with the in-memory token and refreshes when the token is absent; 401 redirects to `/sign-in`; journey 7 checks cutoff with the live access token and with the revoked refresh session; `App.test.tsx` | Pass |
 | Threat model update | `docs/security/threat-model.md` section 4, Phase 2 S7 review update | Done |
 | Open findings | M-1 refresh/logout CSRF and `SameSite=Strict` enforced and tested (closed); M-2 contract gap for PATCH /teams 400 closed; M-3 three planned session routes implemented; M-4 mobile e2e, k6 and ZAP environment-bound (Flutter/Dart not installed, k6 ran with expected threshold exit code, ZAP baseline timed out) | M-1 closed; M-2 closed; M-3 closed; see `docs/phase-2/PHASE_2_REVIEW_REPORT.md` |
+
+## 8. Phase 10 local hardening review (2026-12-26)
+
+Working-status update, not a compliance claim. Full report and the human/outside-tester list: `docs/phase-10/PHASE_10_REPORT.md`.
+
+| Item | Evidence | Status |
+|---|---|---|
+| Backup and restore | `infra/scripts/backup.sh`, `infra/scripts/restore-drill.sh`; drill passed plain and encrypted on an isolated stack (35 table rows / attachment entries matched) | Local done; production offsite/encrypted backups pending (human) |
+| Monitoring and alerts | `infra/scripts/monitor.sh`; healthy run passed, stopped-API run failed 3 checks and posted one alert, restart posted recovery; `docs/runbooks/monitoring-and-alerts.md` | Local script verified; external uptime monitor, log shipping and on-call pending (human) |
+| Edge headers, actuator, ports, non-root, pinned images | `infra/scripts/security-check.sh`: 18 PASS with `--rate-limit` on an isolated stack | Local evidence; TLS/HSTS on a real host pending (human) |
+| Log redaction | API log scan for tokens, password fields, emails: clean (note: Spring Boot still logs an unused "generated security password" line; disable default user auto-configuration in a follow-up) | Local scan passes; log pipeline retention pending |
+| Key rotation | `docs/runbooks/key-rotation.md`; MFA encryption key versioning is a follow-up code change | Documented; production rotation is a human step |
+| Server hardening | `docs/runbooks/server-hardening.md` | Checklist ready; real server provisioning pending (human) |
+| Penetration test, accessibility audit, load/soak | Not started | Outside tester / human |

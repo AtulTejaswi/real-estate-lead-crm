@@ -1,0 +1,83 @@
+# Phase 10 hardening report (started)
+
+Date: 26 December 2026
+Scope of this slice: monitoring, backup, restore and security checklist items that can be built and tested on this machine. Nothing was deployed to a real server, and no external test was booked.
+
+## 1. What was added locally
+
+### Scripts
+
+| Script | What it does | Verified |
+|--------|--------------|----------|
+| `infra/scripts/backup.sh` | Dumps PostgreSQL (`pg_dump -Fc`), archives the `files-data` and `storage-data` volumes, writes a manifest and SHA256 checksums, optional AES-256 encryption with `BACKUP_PASSPHRASE`. Output goes to `backups/<timestamp>/` (ignored by git). | Plain and encrypted backup ran on an isolated stack. |
+| `infra/scripts/restore-drill.sh` | Starts a separate `crm-restore-drill` project on port 18090 with fresh volumes, restores the database and attachment volume, waits for API health, calls `app-config` through the edge, compares row counts of every public table with the source, then removes the drill stack. | Plain drill: PASSED, 35 tables matched, attachment entries matched. Encrypted drill with passphrase: PASSED. Encrypted backup without passphrase: refused as expected. |
+| `infra/scripts/monitor.sh` | One-shot or `--watch` health checks: web edge, API+database through the edge, db/clamav/api container health, all five services running, free disk, backup age, token scan in API logs. Optional `ALERT_WEBHOOK_URL` sends `{"text": "..."}` on first failure and on recovery. | Passed on healthy stack. With the API stopped it reported 3 failures and posted one alert; after restart it posted one recovery message and passed. |
+| `infra/scripts/security-check.sh` | Local security evidence: five security headers at the edge, actuator 404 at the edge, no published ports for db/storage/clamav/api, web bound to loopback, non-root api (uid 10001) and web (uid 101), pinned Compose images, `.env` not tracked and example values fake, API log scan for tokens/password fields/emails, optional `--rate-limit` login throttle probe. | Passed with `--rate-limit` on an isolated stack. WARN lines are expected for TLS/HSTS and the skipped throttle probe when `--rate-limit` is not used. |
+
+### Runbooks
+
+- `docs/runbooks/backup-and-restore.md`: backup contents, commands, drill steps, manual restore, production gaps.
+- `docs/runbooks/monitoring-and-alerts.md`: checks, thresholds, webhook setup, what to do for each failing check, production gaps.
+- `docs/runbooks/server-hardening.md`: TLS/HSTS at the edge, real server checklist, mobile and external checks.
+- `docs/runbooks/key-rotation.md`: what each secret protects, local practice rotation, production procedure, known follow-ups.
+
+### Repository changes
+
+- `.gitignore` ignores `backups/`.
+- `docs/security/security-checklist.md` sections 1 and 8 updated with the Phase 10 local evidence and remaining gaps.
+- `README.md` status, local hardening commands and remaining-work list updated.
+
+## 2. Test conditions
+
+- Tested on an isolated Compose project `crm-hardening` (port 18085), built from the current images, with a bootstrapped Admin and a probe attachment file. The project and its volumes were removed after the checks.
+- The old development stack `crm-local` was not changed. Its API container was already restarting before this work (it uses an older schema state and has no `files-data` volume). `monitor.sh` and `security-check.sh` fail on that stale stack, correctly.
+- No application code and no database migrations changed in this slice.
+
+## 3. What needs a human or outside tester
+
+These cannot be finished from this machine or by code alone:
+
+| Area | Item | Who | Blocking for release |
+|------|------|-----|----------------------|
+| Security | Independent penetration test before the first paying customer, fixes and retest with zero open S1/S2 and no critical/high findings | Outside tester (budget, scope, report) | Yes |
+| TLS / hosting | Deploy staging on a real server, add HTTPS, HSTS, certificate renewal, automatic security updates, SSH keys-only, firewall, real secret store (`server-hardening.md`) | Human with hosting access | Yes |
+| Backups | Encrypted disks, scheduled offsite encrypted backups, restore drill on staging with time recorded | Human with hosting access | Yes |
+| Monitoring | External uptime monitor, log shipping with 12-month retention, alerts for TLS expiry, API errors, lockouts, disk/CPU; on-call owner | Human with hosting and chat access | Yes |
+| Supply chain | Trivy/OSV/SBOM and image scan on the release tag; review any new findings | Human runs CI/release; accounts if needed | Yes before release tag |
+| Secrets | Generate real production secrets, rotate them, store offline; decide key versioning for `MFA_ENCRYPTION_KEY` | Human (and a small code change for MFA key versioning) | Yes |
+| Mobile | Build, sign and test the app on real Android and iOS devices (including logout cache clear, app-switcher privacy, TalkBack/VoiceOver) | Human with Flutter/Dart, device and store accounts | Yes |
+| Accessibility | WCAG 2.2 AA audit of web and equivalent mobile check with screen readers | Outside tester or trained human | Recommended before beta |
+| Performance | Load test and soak test on staging against targets | Human with a staging stack and k6 | Recommended before beta |
+| Legal / privacy | Lawyer review of privacy notice, DPA, sub-processor list, breach runbook, consent per lead source | Lawyer | Yes (Phase 9 exit rule) |
+| Product decisions | Product name, domain, app identifiers (D2), store accounts, reviewer demo account | Owner | Yes before store release |
+| Local follow-up | Disable Spring Boot's unused default user auto-configuration (it logs a "generated security password" line at startup) | Developer | No, small hardening |
+
+## 4. Commands and results (26 Dec 2026)
+
+Run on isolated project `crm-hardening`, port 18085, `BACKUP_DIR=/tmp/crm-hardening-backups`:
+
+```
+bash infra/scripts/backup.sh
+  OK: database dump (168740 bytes), files-data (10240 bytes), storage-data (51200 bytes)
+bash infra/scripts/monitor.sh
+  all 9 checks passed (exit 0)
+WEB_PORT=18085 bash infra/scripts/security-check.sh
+  17 PASS, 0 FAIL, 2 WARN (throttling skipped, TLS local only)
+bash infra/scripts/security-check.sh --rate-limit
+  18 PASS, 0 FAIL, 1 WARN; login throttling returned 429
+bash infra/scripts/restore-drill.sh
+  PASSED: checksums, 35 table counts, 2 attachment entries, API healthy, edge app-config
+BACKUP_PASSPHRASE=... bash infra/scripts/backup.sh + restore-drill.sh
+  PASSED
+encrypted backup without passphrase
+  FAIL: db.dump is encrypted. Set BACKUP_PASSPHRASE. (exit 1)
+monitor with API stopped + ALERT_WEBHOOK_URL
+  3 FAIL, alert posted; after restart: all passed, recovery alert posted
+```
+
+## 5. Next steps in Phase 10
+
+1. Book the penetration test and fix its findings.
+2. Add staging TLS/reverse-proxy config and deploy staging (Phase 10/11).
+3. Run the full hardening checklist on staging, then schedule the restore drill and load/soak tests.
+4. Add MFA key versioning and disable Spring Boot's default generated user before the release tag.
