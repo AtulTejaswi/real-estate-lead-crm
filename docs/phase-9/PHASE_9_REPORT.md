@@ -69,4 +69,4 @@ Status: backend, web and Playwright E2E done and verified locally. Mobile screen
 - Playwright has no journey for the public `/account-deletion` request flow from the mobile screen; journey 10 only checks that the public page is reachable without a session.
 - Retention job was tested by calling the service directly, not by waiting for the cron fire; the scheduler wiring is configuration only.
 - App version gate uses the static version `0.1.0` in web (`WEB_APP_VERSION`) and mobile (`appVersion`); it must be bumped with the release.
-- Round-robin scope is stored in settings but lead assignment round-robin behaviour itself was not changed in this phase.
+- Round-robin scope was stored in settings in this phase; the assignment behaviour itself was added on 27 Dec 2026 (`V15__round_robin_state.sql`, `LeadService.nextRoundRobinAssignee`, covered by `LeadHttpTest`).

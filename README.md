@@ -51,7 +51,7 @@ This README has two parts. The first part explains what the product does today i
   - Business name, timezone and currency
   - How long to keep old Lost or archived leads (retention), 1 to 120 months
   - Whether a Lost move needs a reason
-  - Round-robin scope setting (saved in settings)
+  - Round-robin assignment for new leads (Off, whole organisation, or by source)
   - Support contact and help text
   - Two people cannot overwrite each other by mistake: a stale save is refused with a clear message
 - **Handle privacy requests** (Phase 9):
@@ -109,9 +109,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test that now passes locally, but not by a browser journey |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
 | **Retention job run** | Tested directly, not by the clock | The daily clean-up was tested by calling it directly. It was not tested by waiting for the daily schedule to fire |
-| **Round-robin scope setting** | Saved only | The setting is stored and validated, but lead assignment behaviour was not changed in Phase 9 |
 | **Graphical charts** | Not built | Reports are tables only. No chart library was added |
-| **Phase 6 report write-up** | Pending | The Phase 6 work is done, but `docs/phase-6/` has no report yet |
 
 ---
 
@@ -119,7 +117,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 14 migrations) |
+| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 15 migrations) |
 | `web/` | Web dashboard: React 19 + Vite 8 + TypeScript 6 |
 | `mobile/` | Mobile app: Flutter 3.50.4 (Riverpod, go_router, generated API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -142,7 +140,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs database migrations at start (14 migrations, schema phase 10)
+- The API container runs database migrations at start (15 migrations, schema phase 10)
 - Services: PostgreSQL, SeaweedFS (file storage), ClamAV (virus scan), API, Web (nginx)
 
 ---
@@ -242,7 +240,7 @@ The script starts a fresh, separate Compose stack on port 18080, waits for the v
 
 ## 🔒 Security and Privacy Highlights
 
-- **Row-level security** on 28 tenant tables (PostgreSQL RLS)
+- **Row-level security** on 29 tenant tables (PostgreSQL RLS)
 - **Composite foreign keys** stop links between rows of different businesses
 - **Least-privilege database roles**: `crm_app` (running app), `crm_owner` (migrations), `crm_platform` (platform tasks)
 - **File uploads**: Type check by content, virus scan (ClamAV), 20 MB limit, image metadata stripped
@@ -329,9 +327,9 @@ Backend environment variables:
 
 ## 🏷️ Version
 
-- **Current phase**: Phase 10 started (local hardening and code follow-ups done; staging deploy needs a host); Phases 0-9 complete
-- **Schema version**: Migration 14, schema_phase `'10'`
-- **Backend tests**: 130 (including the 50,000-row import job)
+- **Current phase**: Phase 10 started (local hardening and code follow-ups done; staging deploy needs a host); Phases 0-9 complete (round-robin assignment, Phase 6 report and Phase 12/13 draft docs also done)
+- **Schema version**: Migration 15, schema_phase `'10'`
+- **Backend tests**: 131 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)
-- **Mobile**: Phase 9 help screen and account deletion request added; Flutter/Dart not installed locally so mobile checks were not run
+- **Mobile**: Phase 9 help screen and account deletion request added; local format, analyze and 22 tests pass; real-device checks are still open
 - **E2E journeys**: 9 in the suite (1, 2, 3, 4, 6, 7, 8, 9, 10); all 9 pass on a fresh Compose stack

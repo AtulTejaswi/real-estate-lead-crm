@@ -366,7 +366,7 @@ public class LeadService {
             validateStage(actor.orgId(), stageId, true);
         }
 
-        UUID finalAssigned = resolveAssignee(actor, assignedUserId);
+        UUID finalAssigned = resolveAssignee(actor, assignedUserId, sourceId);
 
         UUID id = Uuids.v7();
         Long seq = jdbc.queryForObject("SELECT nextval('lead_number_seq')", Long.class);
@@ -1558,12 +1558,12 @@ public class LeadService {
         }
     }
 
-    private UUID resolveAssignee(ActorContext actor, UUID requested) {
+    private UUID resolveAssignee(ActorContext actor, UUID requested, UUID sourceId) {
         if ("AGENT".equals(actor.role())) {
             return actor.userId();
         }
         if (requested == null) {
-            return null;
+            return nextRoundRobinAssignee(actor, sourceId);
         }
         Long cnt = jdbc.queryForObject(
                 "SELECT count(*) FROM user_account WHERE organization_id = ? AND id = ? AND status = 'ACTIVE'",
@@ -1586,6 +1586,72 @@ public class LeadService {
             }
         }
         return requested;
+    }
+
+    /**
+     * LEAD-09, P0-A5: when the organisation enables round-robin, a new lead without a manual
+     * assignee goes to the next active user after the last one chosen for the same scope
+     * (organisation-wide or per source). A Manager's candidates are limited to their own team.
+     */
+    private UUID nextRoundRobinAssignee(ActorContext actor, UUID sourceId) {
+        List<String> scopes = jdbc.query(
+                "SELECT round_robin_scope FROM organization WHERE id = ?",
+                (rs, rowNum) -> rs.getString("round_robin_scope"),
+                actor.orgId());
+        if (scopes.isEmpty() || scopes.get(0) == null || "OFF".equals(scopes.get(0))) {
+            return null;
+        }
+        String scope = scopes.get(0);
+        String scopeKey = "BY_SOURCE".equals(scope) ? "SOURCE:" + sourceId : "ORGANIZATION";
+        jdbc.update(
+                "INSERT INTO round_robin_state (organization_id, scope_key) VALUES (?, ?) "
+                        + "ON CONFLICT (organization_id, scope_key) DO NOTHING",
+                actor.orgId(),
+                scopeKey);
+        List<UUID> lastRows = jdbc.query(
+                "SELECT last_user_id FROM round_robin_state WHERE organization_id = ? AND scope_key = ? FOR UPDATE",
+                (rs, rowNum) -> rs.getObject("last_user_id", UUID.class),
+                actor.orgId(),
+                scopeKey);
+        UUID last = lastRows.isEmpty() ? null : lastRows.get(0);
+        List<UUID> candidates;
+        if ("MANAGER".equals(actor.role())) {
+            if (actor.teamId() == null) {
+                return null;
+            }
+            candidates = jdbc.query(
+                    "SELECT u.id FROM user_account u WHERE u.organization_id = ? AND u.status = 'ACTIVE' "
+                            + "AND u.team_id = ? ORDER BY u.id",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class),
+                    actor.orgId(),
+                    actor.teamId());
+        } else {
+            candidates = jdbc.query(
+                    "SELECT u.id FROM user_account u WHERE u.organization_id = ? AND u.status = 'ACTIVE' "
+                            + "ORDER BY u.id",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class),
+                    actor.orgId());
+        }
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        UUID chosen = candidates.get(0);
+        if (last != null) {
+            String lastKey = last.toString();
+            for (UUID candidate : candidates) {
+                if (candidate.toString().compareTo(lastKey) > 0) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+        }
+        jdbc.update(
+                "UPDATE round_robin_state SET last_user_id = ?, updated_at = now() "
+                        + "WHERE organization_id = ? AND scope_key = ?",
+                chosen,
+                actor.orgId(),
+                scopeKey);
+        return chosen;
     }
 
     private static void requireIfMatch(String ifMatch, int version) {

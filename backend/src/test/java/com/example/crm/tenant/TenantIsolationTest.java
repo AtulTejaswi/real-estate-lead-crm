@@ -306,6 +306,7 @@ class TenantIsolationTest {
                         "property",
                         "property_type",
                         "refresh_session",
+                        "round_robin_state",
                         "saved_view",
                         "site_visit",
                         "tag",

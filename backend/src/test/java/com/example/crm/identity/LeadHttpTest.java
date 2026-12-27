@@ -434,6 +434,141 @@ class LeadHttpTest {
                 .isEqualTo(1);
     }
 
+    @Test
+    void roundRobinAssignsNewLeadsSkipsInactiveAndRespectsScope() throws Exception {
+        String admin = token(ADMIN_ID, "ADMIN");
+        String managerA = token(MANAGER_A_ID, "MANAGER");
+        ownerExecute("UPDATE organization SET round_robin_scope = 'ORGANIZATION' WHERE id = '" + ORG_ID + "'");
+        ownerExecute("UPDATE user_account SET status = 'DEACTIVATED' WHERE id = '" + AGENT_A2_ID + "'");
+
+        // Admin: active users in id order are Admin, Manager A, Agent A1, Agent B (A2 is inactive).
+        HttpResponse<String> r1 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 1\",\"phone\":\"9100000001\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr1"));
+        assertThat(r1.statusCode()).as(r1.body()).isEqualTo(201);
+        assertThat(r1.body()).contains("\"assignedUser\":{\"id\":\"" + ADMIN_ID + "\"");
+        HttpResponse<String> r2 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 2\",\"phone\":\"9100000002\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr2"));
+        assertThat(r2.statusCode()).as(r2.body()).isEqualTo(201);
+        assertThat(r2.body()).contains("\"assignedUser\":{\"id\":\"" + MANAGER_A_ID + "\"");
+        HttpResponse<String> r3 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 3\",\"phone\":\"9100000003\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr3"));
+        assertThat(r3.statusCode()).as(r3.body()).isEqualTo(201);
+        assertThat(r3.body()).contains("\"assignedUser\":{\"id\":\"" + AGENT_A1_ID + "\"");
+        HttpResponse<String> r4 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 4\",\"phone\":\"9100000004\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr4"));
+        assertThat(r4.statusCode()).as(r4.body()).isEqualTo(201);
+        assertThat(r4.body()).contains("\"assignedUser\":{\"id\":\"" + AGENT_B_ID + "\"");
+        HttpResponse<String> r5 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 5\",\"phone\":\"9100000005\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr5"));
+        assertThat(r5.statusCode()).as(r5.body()).isEqualTo(201);
+        assertThat(r5.body()).contains("\"assignedUser\":{\"id\":\"" + ADMIN_ID + "\"");
+        assertThat(count("SELECT count(*) FROM lead WHERE assigned_user_id = '" + AGENT_A2_ID + "'"))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM lead_assignment_history")).isEqualTo(5);
+
+        // A manual assignee wins over round-robin and does not move the pointer.
+        HttpResponse<String> manual = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Manual Lead\",\"phone\":\"9100000006\",\"sourceId\":\"" + SOURCE_ID
+                        + "\",\"assignedUserId\":\"" + AGENT_B_ID + "\"}",
+                admin,
+                null,
+                key("rr6"));
+        assertThat(manual.statusCode()).as(manual.body()).isEqualTo(201);
+        assertThat(manual.body()).contains("\"assignedUser\":{\"id\":\"" + AGENT_B_ID + "\"");
+        HttpResponse<String> afterManual = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Round Robin 7\",\"phone\":\"9100000007\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr7"));
+        assertThat(afterManual.statusCode()).as(afterManual.body()).isEqualTo(201);
+        assertThat(afterManual.body()).contains("\"assignedUser\":{\"id\":\"" + MANAGER_A_ID + "\"");
+
+        // Manager scope stays inside the Manager's own team.
+        ownerExecute("DELETE FROM round_robin_state");
+        HttpResponse<String> team1 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Team Round Robin 1\",\"phone\":\"9200000001\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                managerA,
+                null,
+                key("rr8"));
+        assertThat(team1.statusCode()).as(team1.body()).isEqualTo(201);
+        assertThat(team1.body()).contains("\"assignedUser\":{\"id\":\"" + MANAGER_A_ID + "\"");
+        HttpResponse<String> team2 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Team Round Robin 2\",\"phone\":\"9200000002\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                managerA,
+                null,
+                key("rr9"));
+        assertThat(team2.statusCode()).as(team2.body()).isEqualTo(201);
+        assertThat(team2.body()).contains("\"assignedUser\":{\"id\":\"" + AGENT_A1_ID + "\"");
+
+        // BY_SOURCE keeps a separate pointer for each source.
+        UUID secondSource = UUID.fromString("33333333-3333-7333-8333-333333333352");
+        ownerExecute("INSERT INTO lead_source (id, organization_id, name, active) VALUES ('" + secondSource + "', '"
+                + ORG_ID + "', 'Walk-in', true)");
+        ownerExecute("DELETE FROM round_robin_state");
+        ownerExecute("UPDATE organization SET round_robin_scope = 'BY_SOURCE' WHERE id = '" + ORG_ID + "'");
+        HttpResponse<String> s1 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Source One Lead\",\"phone\":\"9300000001\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr10"));
+        assertThat(s1.statusCode()).as(s1.body()).isEqualTo(201);
+        assertThat(s1.body()).contains("\"assignedUser\":{\"id\":\"" + ADMIN_ID + "\"");
+        HttpResponse<String> s2 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Source Two Lead\",\"phone\":\"9300000002\",\"sourceId\":\"" + secondSource + "\"}",
+                admin,
+                null,
+                key("rr11"));
+        assertThat(s2.statusCode()).as(s2.body()).isEqualTo(201);
+        assertThat(s2.body()).contains("\"assignedUser\":{\"id\":\"" + ADMIN_ID + "\"");
+        HttpResponse<String> s3 = call(
+                "POST",
+                "/api/v1/leads",
+                "{\"name\":\"Source One Lead 2\",\"phone\":\"9300000003\",\"sourceId\":\"" + SOURCE_ID + "\"}",
+                admin,
+                null,
+                key("rr12"));
+        assertThat(s3.statusCode()).as(s3.body()).isEqualTo(201);
+        assertThat(s3.body()).contains("\"assignedUser\":{\"id\":\"" + MANAGER_A_ID + "\"");
+        assertThat(count("SELECT count(*) FROM round_robin_state")).isEqualTo(2);
+    }
+
     private static String key(String suffix) {
         return "lead-http-idempotency-key-" + suffix;
     }

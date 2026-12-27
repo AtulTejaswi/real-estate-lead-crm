@@ -110,3 +110,12 @@ E2E and Windows fixes in this pass:
 - `.gitattributes` forces LF for `*.sh` and `infra/**`. The Windows checkout had CRLF in `infra/postgres/init/01-roles.sh`, so the database role setup failed in fresh containers and the API could not start.
 - `CLAMAV_NO_FRESHCLAMD=true` lets the scanner start with the signatures in the image when the database download is slow.
 - `run-e2e.sh` waits up to 15 minutes for the scanner; Playwright timeouts are 180 s per test and 30 s per expect for small machines.
+
+## 7. Additional completion work (27 Dec 2026)
+
+- Round-robin assignment (LEAD-09, P0-A5) implemented: `V15__round_robin_state.sql`, `LeadService.nextRoundRobinAssignee` and a new `LeadHttpTest` case. Targeted gates passed: 19 tests across `LeadHttpTest`, `FlywayMigrationTest`, `RowLevelSecurityTest` and `TenantIsolationTest` (15 migrations, schema phase 10, 29 RLS tables). Full local pass (27 Dec 2026): backend `./mvnw -B -ntp verify` passed (131 tests, 0 failures, 0 skipped); web lint, typecheck, 44 tests and build passed; mobile format check, analyze and 22 tests passed; E2E `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` passed all 9 journeys on a fresh Compose stack with 15 migrations applied.
+- Phase 6 report written (`docs/phase-6/PHASE_6_REPORT.md`).
+- Phase 12 drafts prepared: `docs/phase-12/STORE_LISTING_AND_PRIVACY_ANSWERS.md` (listing text, Data Safety/App Privacy answers, reviewer demo account steps).
+- Phase 13 runbook prepared: `docs/phase-13/CUSTOMER_ONBOARDING_AND_EXIT.md` (onboarding, acceptance, customer exit and operations log).
+- CI/E2E fixes: journey 2 follow-up date moved 2 days ahead for the UTC/Asia/Kolkata mismatch; Playwright test/expect timeouts raised to 300 s / 60 s; Maven cache populated before the scheduled Trivy scan.
+- Still blocked (needs a human): staging host/DNS/TLS, encrypted offsite backups, external monitoring and log pipeline, penetration test, accessibility audit, load/soak on staging, real mobile devices, store accounts and D2 name, lawyer review, pilot users, release tag and production deploy.
