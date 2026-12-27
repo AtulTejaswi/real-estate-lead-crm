@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the 9 Playwright journeys (1, 2, 3, 4, 6, 7 and Phase 9 journeys 8, 9, 10) on a fresh Compose stack.
+# Run the 10 Playwright journeys (1, 2, 3, 4, 5, 6, 7, 8, 9 and 10) on a fresh Compose stack.
 # On slow or offline networks, set CLAMAV_NO_FRESHCLAMD=true to skip the scanner database update.
 # Resets the isolated crm-e2e Compose volumes, builds the stack, bootstraps the first Admin, then runs Playwright.
 set -euo pipefail

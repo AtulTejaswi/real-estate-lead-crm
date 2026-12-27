@@ -13,6 +13,8 @@ import 'package:crm_mobile/features/leads/merge_leads_screen.dart';
 import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
+import 'package:crm_mobile/features/properties/property_detail_screen.dart';
+import 'package:crm_mobile/features/properties/property_form_screen.dart';
 import 'package:crm_mobile/features/saved_views/saved_views_screen.dart';
 import 'package:crm_mobile/features/export/export_screen.dart';
 import 'package:crm_mobile/features/import/import_screen.dart';
@@ -62,6 +64,20 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
         path: '/leads/:id/edit',
         builder: (context, state) =>
             LeadFormScreen(leadId: state.pathParameters['id']),
+      ),
+      GoRoute(
+        path: '/properties/new',
+        builder: (context, state) => const PropertyFormScreen(),
+      ),
+      GoRoute(
+        path: '/properties/:id',
+        builder: (context, state) =>
+            PropertyDetailScreen(propertyId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/properties/:id/edit',
+        builder: (context, state) =>
+            PropertyFormScreen(propertyId: state.pathParameters['id']),
       ),
       GoRoute(
         path: '/visits',

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { totp } from './totp';
 
@@ -337,6 +338,90 @@ test('journey 4: lead is marked Lost with a lost reason and a Manager reopens it
   await expect(managerPage.locator('.lead-detail-page')).toContainText('Stage: Interested');
   await expect(managerPage.getByRole('list', { name: 'Lead timeline' })).toContainText('REOPENED');
   await managerContext.close();
+});
+
+test('journey 5: property CRUD and a lead file upload, download and delete', async ({ page }) => {
+  const propertyName = `Journey Five Property ${RUN}`;
+  const updatedPropertyName = `${propertyName} Updated`;
+  const leadName = `Journey Four ${RUN}`;
+  const fileName = `e2e-note-${RUN}.pdf`;
+  const fileBytes = Buffer.from(`%PDF-1.4\n% E2E ${RUN}\n%%EOF\n`);
+
+  // A Manager creates, reads, updates and archives a property.
+  await signInAs(page, managerEmail, AGENT_PASSWORD);
+  await goTo(page, 'Properties');
+  await expect(page.getByRole('heading', { level: 1, name: 'Properties' })).toBeVisible();
+  const addForm = page.getByRole('form', { name: 'Add property' });
+  await addForm.getByLabel('Name').fill(propertyName);
+  await addForm.getByLabel('Location').fill('Baner, Pune');
+  await addForm.getByLabel('Status').selectOption('PLANNED');
+  await addForm.getByLabel('Price min').fill('5000000');
+  await addForm.getByLabel('Price max').fill('7500000');
+  await addForm.getByLabel('Currency').fill('INR');
+  await addForm.getByLabel('Notes').fill('E2E property');
+  await addForm.getByRole('button', { name: 'Add property' }).click();
+  await expect(status(page, 'Property created.')).toBeVisible();
+
+  await page.getByRole('link', { name: propertyName, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(propertyName);
+  const detail = page.locator('.property-detail-page');
+  await expect(detail).toContainText('PLANNED');
+  await expect(detail).toContainText('Baner, Pune');
+  await expect(detail).toContainText('5000000');
+  await expect(detail).toContainText('E2E property');
+
+  const editForm = page.getByRole('form', { name: 'Edit property' });
+  await editForm.getByLabel('Name').fill(updatedPropertyName);
+  await editForm.getByLabel('Location').fill('Kothrud, Pune');
+  await editForm.getByLabel('Status').selectOption('READY');
+  await editForm.getByLabel('Price max').fill('8000000');
+  await editForm.getByLabel('Notes').fill('Updated by E2E');
+  await editForm.getByRole('button', { name: 'Save property' }).click();
+  await expect(status(page, 'Property updated.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(updatedPropertyName);
+  await expect(detail).toContainText('READY');
+  await expect(detail).toContainText('Kothrud, Pune');
+  await expect(detail).toContainText('Updated by E2E');
+
+  await goTo(page, 'Properties');
+  await expect(page.getByRole('heading', { level: 1, name: 'Properties' })).toBeVisible();
+  const propertyRow = page.locator('tr', { hasText: updatedPropertyName });
+  await expect(propertyRow).toContainText('READY');
+  await propertyRow.getByRole('button', { name: 'Archive' }).click();
+  await expect(status(page, 'Property archived.')).toBeVisible();
+  await expect(page.getByRole('link', { name: updatedPropertyName, exact: true })).toHaveCount(0);
+
+  // An Agent uploads a file to a lead, downloads the signed file and deletes it.
+  await signInAs(page, agentEmail, AGENT_PASSWORD);
+  await goTo(page, 'Leads');
+  await expect(page.getByRole('heading', { level: 1, name: 'Leads' })).toBeVisible();
+  await page.getByRole('link', { name: leadName, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(leadName);
+
+  const uploadForm = page.getByRole('form', { name: 'Upload attachment' });
+  await uploadForm.locator('input[type="file"]').setInputFiles({
+    name: fileName,
+    mimeType: 'application/pdf',
+    buffer: fileBytes,
+  });
+  await uploadForm.getByRole('button', { name: 'Upload' }).click();
+  await expect(status(page, 'Attachment uploaded.')).toBeVisible();
+  const attachmentList = page.getByRole('list', { name: 'Lead attachments' });
+  const attachmentItem = attachmentList.locator('li', { hasText: fileName });
+  await expect(attachmentItem).toContainText('application/pdf');
+  await expect(attachmentItem).toContainText('CLEAN');
+
+  const downloadPromise = page.waitForEvent('download');
+  await attachmentItem.getByRole('button', { name: 'Download' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(fileName);
+  const downloadedPath = await download.path();
+  expect(await readFile(downloadedPath, 'utf8')).toBe(fileBytes.toString('utf8'));
+
+  await attachmentItem.getByRole('button', { name: 'Delete' }).click();
+  await expect(status(page, 'Attachment deleted.')).toBeVisible();
+  await expect(attachmentList.locator('li', { hasText: fileName })).toHaveCount(0);
+  await expect(page.getByText('No attachments uploaded in this session.')).toBeVisible();
 });
 
 test('journey 6: CSV import keeps good rows, reports bad rows and skips duplicates', async ({

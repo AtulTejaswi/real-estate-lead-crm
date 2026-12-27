@@ -25,6 +25,10 @@ class _EmptyAdapter implements HttpClientAdapter {
         'items': <dynamic>[],
         'page': {'page': 0, 'size': 5, 'totalElements': 0, 'totalPages': 0},
       },
+      '/properties' => {
+        'items': <dynamic>[],
+        'page': {'page': 0, 'size': 50, 'totalElements': 0, 'totalPages': 0},
+      },
       _ => <String, dynamic>{},
     };
     return ResponseBody.fromString(
@@ -106,7 +110,8 @@ void main() {
 
     await tester.tap(find.text('Properties').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Phase 1 shell only'), findsOneWidget);
+    expect(find.text('No properties yet.'), findsOneWidget);
+    expect(find.text('Add property'), findsOneWidget);
 
     await tester.tap(find.text('Profile').first);
     await tester.pumpAndSettle();

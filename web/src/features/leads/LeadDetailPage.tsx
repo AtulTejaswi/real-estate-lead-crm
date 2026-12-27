@@ -169,7 +169,7 @@ export function LeadDetailPage() {
   const handleDownloadAttachment = async (attachment: AttachmentResponse) => {
     try {
       const result = await getAttachmentDownloadUrl(attachment.id);
-      window.open(result.url, '_blank', 'noopener');
+      window.location.assign(result.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not get the download link.');
     }

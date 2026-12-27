@@ -84,7 +84,7 @@ This README has two parts. The first part explains what the product does today i
 
 ## 🧪 What the End-to-End Journeys Check
 
-The Playwright journeys drive the real web app in a browser against a fresh stack. All 9 journeys pass on a fresh stack.
+The Playwright journeys drive the real web app in a browser against a fresh stack. All 10 journeys pass on a fresh stack.
 
 | Journey | What it proves |
 |---------|----------------|
@@ -92,6 +92,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 | **2** | An Agent adds a lead, gets a duplicate warning for the same phone, and schedules a follow-up |
 | **3** | The Agent completes a follow-up, schedules a site visit, records the visit outcome, converts the lead and sees the timeline |
 | **4** | The Agent marks a lead Lost with a reason, and a Manager reopens it |
+| **5** | A Manager creates, reads, edits and archives a property; an Agent uploads a PDF to a lead, downloads the signed file and deletes it |
 | **6** | A CSV import keeps good rows, reports a bad row, skips a duplicate and imports the rest |
 | **7** | When an Admin deactivates a user, that user is cut off on the next page and on a direct link |
 | **8** (Phase 9) | An Admin updates organisation settings, reloads the page and sees the saved values |
@@ -105,7 +106,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 | Item | Status | What it means for the business |
 |------|--------|--------------------------------|
 | **Phase 10: hardening, staging and release** | Local part complete; external items open | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan run on a real tag (CI job ready), mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
-| **Mobile app checks** | Code checks pass locally; device checks open | Flutter 3.50.4 and Dart 3.14.4 run the format check, analyze and 22 tests locally. The app is not yet built, signed or tested on real Android and iOS devices |
+| **Mobile app checks** | Code checks pass locally; device checks open | Flutter 3.50.4 and Dart 3.14.4 run the format check, analyze and 26 tests locally. The Phase 6 properties list, detail, edit and attachments screens are built. The app is not yet built, signed or tested on real Android and iOS devices |
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test that now passes locally, but not by a browser journey |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
 | **Retention job run** | Tested directly, not by the clock | The daily clean-up was tested by calling it directly. It was not tested by waiting for the daily schedule to fire |
@@ -192,7 +193,7 @@ flutter test
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (22 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
+> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (26 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
 
 ### Phase 10 Local Hardening Checks
 
@@ -219,7 +220,7 @@ Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-a
 bash infra/scripts/run-e2e.sh
 ```
 
-The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 9 journeys. It removes the stack and its data when it ends. If Chromium is missing, run `cd web && npx playwright install chromium` once. On a slow or offline network, run `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` to use the virus signatures baked into the scanner image.
+The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 10 journeys. It removes the stack and its data when it ends. If Chromium is missing, run `cd web && npx playwright install chromium` once. On a slow or offline network, run `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` to use the virus signatures baked into the scanner image.
 
 ---
 
@@ -262,7 +263,7 @@ Detailed write-ups for each phase:
 | 3 | `docs/phase-3/PHASE_3_REPORT.md` | Lead lifecycle (add, edit, assign, archive, restore, delete, notes, contacts, timeline) |
 | 4 | `docs/phase-4/PHASE_4_REPORT.md` | Pipeline board (Kanban), audit trail |
 | 5 | `docs/phase-5/PHASE_5_REPORT.md` | Follow-ups, site visits, reminders, Home screen |
-| 6 | _Pending write-up_ | Properties, file storage with virus scan |
+| 6 | `docs/phase-6/PHASE_6_REPORT.md` | Properties, file storage with virus scan |
 | 7 | `docs/phase-7/PHASE_7_REPORT.md` | CSV import/export, saved views, bulk actions, duplicate merge |
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 | 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
@@ -331,5 +332,5 @@ Backend environment variables:
 - **Schema version**: Migration 15, schema_phase `'10'`
 - **Backend tests**: 131 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)
-- **Mobile**: Phase 9 help screen and account deletion request added; local format, analyze and 22 tests pass; real-device checks are still open
-- **E2E journeys**: 9 in the suite (1, 2, 3, 4, 6, 7, 8, 9, 10); all 9 pass on a fresh Compose stack
+- **Mobile**: Phase 6 properties and attachments screens added; Phase 9 help screen and account deletion request added; local format, analyze and 26 tests pass; real-device checks are still open
+- **E2E journeys**: 10 in the suite (1, 2, 3, 4, 5, 6, 7, 8, 9, 10); all 10 pass on a fresh Compose stack

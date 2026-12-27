@@ -88,7 +88,7 @@ jobs:
         run: flutter test
 
   e2e:
-    name: E2E - Playwright journeys 1, 2, 3, 4 and 7 on Compose stack
+    name: E2E - Playwright journeys on Compose stack
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 45
