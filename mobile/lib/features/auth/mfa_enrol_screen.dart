@@ -125,12 +125,14 @@ class _MfaEnrolScreenState extends ConsumerState<MfaEnrolScreen> {
               options: Options(headers: {'X-Client-Type': 'mobile'}),
             );
         final accessToken = response.data?['accessToken'];
-        if (accessToken is String && accessToken.isNotEmpty) {
-          await writeStoredToken(accessTokenKey, accessToken);
-        }
         final newRefresh = response.data?['refreshToken'];
-        if (newRefresh is String && newRefresh.isNotEmpty) {
-          await writeStoredToken(refreshTokenKey, newRefresh);
+        if (accessToken is String && accessToken.isNotEmpty) {
+          await startSession(
+            accessToken: accessToken,
+            refreshToken: newRefresh is String && newRefresh.isNotEmpty
+                ? newRefresh
+                : refreshToken,
+          );
         }
       }
       if (!mounted) return;

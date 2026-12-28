@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Keep in sync with pubspec version and the web app version.
-const String appVersion = '0.1.0';
+const String appVersion = '1.0.0';
 
 const List<String> onboardingSteps = [
   'Open Home to see overdue items, tasks due today and upcoming visits.',

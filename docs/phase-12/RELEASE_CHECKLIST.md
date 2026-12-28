@@ -33,7 +33,15 @@ Status: prepared 26 Dec 2026. Do not tag or deploy until Phase 11 exit criteria 
 
 ## 4. Mobile store release
 
-- [ ] Release signing keys generated and backed up offline; CI signing config ready.
+Local Android build status (28 Dec 2026): application ID `com.realestateleadcrm.app`, label
+`Real Estate CRM`, version `1.0.0+1`; release signing configured from ignored
+`mobile/android/key.properties`; upload key generated at `mobile/android/app/upload-keystore.jks`;
+icons, adaptive icon and Play graphics generated; signed `.aab` and `.apk` build with
+`bash mobile/tool/build_android_release.sh https://<api-host>/api/v1` (verified with the
+placeholder `https://crm.example.com/api/v1`). Runbook: `docs/runbooks/android-play-release.md`.
+The boxes below stay open until the owner does the Play Console, device and legal steps.
+
+- [ ] Release signing keys backed up offline; CI signing config ready.
 - [ ] Release builds: Android App Bundle and iOS archive, obfuscated, no debug flag.
 - [ ] No secrets in the app package; network security config allows HTTPS only.
 - [ ] Store listing text, screenshots and privacy answers match actual behaviour:

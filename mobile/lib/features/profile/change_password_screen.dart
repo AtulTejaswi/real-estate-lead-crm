@@ -1,12 +1,11 @@
 import 'package:crm_api/crm_api.dart';
 import 'package:crm_mobile/core/api/api_client.dart';
+import 'package:crm_mobile/features/auth/auth_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-const String _tokenKey = 'access_token';
 const int _minPasswordLength = 12;
 const int _maxPasswordLength = 128;
 
@@ -47,8 +46,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       _error = null;
     });
     try {
-      const storage = FlutterSecureStorage();
-      final token = await storage.read(key: _tokenKey);
+      final token = currentAccessToken ?? await readStoredToken(accessTokenKey);
       final api = SessionApi(ref.read(dioProvider), standardSerializers);
       await api.changePassword(
         changePasswordRequest: ChangePasswordRequest(

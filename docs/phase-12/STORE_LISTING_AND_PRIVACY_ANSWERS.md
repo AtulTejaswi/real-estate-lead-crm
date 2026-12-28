@@ -1,13 +1,17 @@
 # Store listing and privacy answer drafts (Phase 12)
 
-Status: draft prepared 2026-12-27. This is not a submission. It needs the product name and
-identifiers (D2), the store accounts, screenshots from signed device builds, and a lawyer's
-review of the privacy policy and Data Processing Agreement before it is used.
+Status: updated 2026-12-28 for the Android Play Store build. Local release work is done: the
+signed App Bundle builds with application ID `com.realestateleadcrm.app` and label
+`Real Estate CRM` (working default for D2), icons and the feature graphic are generated, and
+the session flow is release-ready. This is still not a submission. It needs the owner's Play
+Console account, final D2 confirmation, device testing, phone screenshots with fictional data,
+a deployed HTTPS API URL in the bundle, and a lawyer's review of the privacy policy and Data
+Processing Agreement.
 
 ## 1. Store listing
 
-- **App name**: `[Product name]` (D2 pending; placeholder package id `com.example.crm_mobile`
-  must not be published).
+- **App name**: `Real Estate CRM` (working name; confirm D2 before the first Play Console upload).
+  Application ID: `com.realestateleadcrm.app`; version `1.0.0+1`.
 - **Short description (80 characters or fewer)**: `Lead CRM for real-estate teams: follow-ups, visits and reports.`
 - **Category**: Business (Productivity on iOS).
 - **Contact email**: `[support email]`
@@ -34,7 +38,7 @@ review of the privacy policy and Data Processing Agreement before it is used.
 > Requires an account created by your real-estate business. There are no in-app purchases
 > or subscriptions in this version.
 
-### Screenshot checklist (capture on signed builds later)
+### Screenshot checklist (not captured yet; capture on a signed build with fictional data)
 
 1. Sign-in screen (organisation code, email, password).
 2. Home screen with overdue, due-today and upcoming items (fictional data).
@@ -48,12 +52,21 @@ review of the privacy policy and Data Processing Agreement before it is used.
 
 Do not show real customer names, phone numbers, emails or files in screenshots.
 
-### App identifiers and signing notes
+### App identifiers, signing and assets
 
-- Replace the placeholder application id (D2) before any store build.
-- Release builds need the company signing key; keep the key offline and backed up.
-- Android target API 36 or higher is set in the platform folder; check 16 KB page size on
-  the first device build. iOS builds need Xcode 26+ / iOS 27 SDK from April 2027.
+- Application ID `com.realestateleadcrm.app`, label `Real Estate CRM` and version `1.0.0+1` are
+  set in `mobile/android/app/build.gradle.kts`, `AndroidManifest.xml` and `pubspec.yaml`.
+  Change them before the first Play upload if D2 changes; the ID cannot change after upload.
+- Release signing uses `mobile/android/key.properties` and `mobile/android/app/upload-keystore.jks`
+  (both ignored by git). The upload key was generated on 28 Dec 2026; back it up offline.
+- Build with `bash mobile/tool/build_android_release.sh https://<api-host>/api/v1`. Outputs:
+  `mobile/build/app/outputs/bundle/release/app-release.aab` and
+  `mobile/build/app/outputs/flutter-apk/app-release.apk`. Steps are in
+  `docs/runbooks/android-play-release.md`.
+- Store graphics: `docs/phase-12/store-assets/play-icon-512.png` (512x512) and
+  `docs/phase-12/store-assets/play-feature-graphic-1024x500.png` (1024x500).
+- Android target API 36 and minimum API 24. Check 16 KB page size on the first device build.
+  iOS builds need Xcode 26+ / iOS 27 SDK from April 2027 (not started).
 
 ## 2. Google Play Data Safety answers (from actual behaviour)
 
@@ -129,7 +142,10 @@ Version 1.0.0 — [Product name]
 
 ## 6. Still needed before submission
 
-- Owner decision D2 (name, domain, application ids) and store accounts.
-- Device screenshots and signed builds.
-- Lawyer-reviewed privacy policy, DPA and sub-processor list.
+- Owner decision D2 (final name, domain, application ids) and the Play Console account.
+- Rebuild the bundle with the deployed HTTPS API URL (the 28 Dec build used a placeholder) and
+  deploy the backend that the Play reviewer will sign in to.
+- Real-device test of the signed APK and the Play internal-testing build.
+- Phone screenshots with fictional data.
+- Lawyer-reviewed privacy policy, DPA and sub-processor list; public privacy policy URL.
 - Confirmation that the public `/account-deletion` URL is on the production domain.

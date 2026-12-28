@@ -1,3 +1,4 @@
+import 'package:crm_mobile/features/auth/auth_storage.dart';
 import 'package:crm_mobile/features/auth/forgot_password_screen.dart';
 import 'package:crm_mobile/features/auth/mfa_enrol_screen.dart';
 import 'package:crm_mobile/features/auth/mfa_screen.dart';
@@ -23,10 +24,25 @@ import 'package:crm_mobile/features/visits/visits_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Routes for the mobile shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile, and Phase 7 bulk actions, saved views, export, import, merge.
+const Set<String> _publicRoutes = {
+  '/sign-in',
+  '/mfa',
+  '/mfa-enrol',
+  '/forgot-password',
+};
+
+/// Routes for the mobile shell. Mobile navigation: Home, Leads, Follow-ups, Properties, Profile, and Phase 7 bulk actions, saved views, export, import, merge.
 GoRouter createAppRouter({String initialLocation = '/home'}) {
   return GoRouter(
     initialLocation: initialLocation,
+    refreshListenable: sessionSignedIn,
+    redirect: (context, state) {
+      if (!sessionSignedIn.value &&
+          !_publicRoutes.contains(state.matchedLocation)) {
+        return '/sign-in';
+      }
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/sign-in',

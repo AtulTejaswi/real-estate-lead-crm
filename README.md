@@ -107,7 +107,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 |------|--------|--------------------------------|
 | **Phase 10: hardening, staging and release** | Local part complete; external items open | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan run on a real tag (CI job ready), mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
 | **Local load and soak check** | Passed (small local run) | `bash infra/scripts/run-load-soak.sh` ran on a fresh isolated stack with 0 errors: 10 concurrent users for 20 s and 5 concurrent users for 60 s (p95 reads 39.7 ms, writes 49.9 ms at peak). Still open: the full staging run with a realistic dataset, 100 concurrent users and a 24 to 72 hour soak. See `docs/phase-11/LOAD_SOAK_REPORT.md` |
-| **Mobile app checks** | Code checks pass locally; device checks open | Flutter 3.50.4 and Dart 3.14.4 run the format check, analyze and 26 tests locally. The Phase 6 properties list, detail, edit and attachments screens are built. The app is not yet built, signed or tested on real Android and iOS devices |
+| **Mobile app / Android release** | Signed local build works; device and Play steps open | Flutter 3.50.4 and Dart 3.14.4 pass format, analyze and 30 tests locally. The Android release is set up: app ID `com.realestateleadcrm.app`, label `Real Estate CRM`, version `1.0.0+1`, release signing from ignored `key.properties`, launcher and adaptive icons, HTTPS-only network config, sign-in gate, token refresh and sign-out. `bash mobile/tool/build_android_release.sh https://<api-host>/api/v1` builds a signed `.aab` and `.apk` (checked with the placeholder `https://crm.example.com/api/v1`). Still open: rebuild with the real HTTPS API URL, test on real Android phones, capture Play screenshots, and upload from the Play Console. Runbook: `docs/runbooks/android-play-release.md` |
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test that now passes locally, but not by a browser journey |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
 | **Retention job run** | Tested directly, not by the clock | The daily clean-up was tested by calling it directly. It was not tested by waiting for the daily schedule to fire |
@@ -194,7 +194,7 @@ flutter test
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (26 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
+> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (30 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
 
 ### Phase 10 Local Hardening Checks
 
@@ -270,6 +270,7 @@ Detailed write-ups for each phase:
 | 8 | `docs/phase-8/PHASE_8_REPORT.md` | Dashboard figures and reports (tables, period filter, drill-down links) |
 | 9 | `docs/phase-9/PHASE_9_REPORT.md` | Privacy requests, retention, settings, help/onboarding, app version check, E2E journeys |
 | 10 | `docs/phase-10/PHASE_10_REPORT.md` | Local backup, restore drill, monitoring, security checks, MFA key rotation, staging config, hardening runbooks, human/outside-tester list (local part complete; external items open) |
+| Android release | `docs/runbooks/android-play-release.md` | Signed Play Store build steps, store assets, Data Safety checklist and remaining owner actions |
 | 11 | `docs/phase-11/PHASE_11_PLAN.md` | Staging, UAT and beta plan (needs hosting and pilot users) |
 | 12 | `docs/phase-12/RELEASE_CHECKLIST.md` | Release gate, production deploy, store release checklist |
 | 13 | `docs/phase-13/LAUNCH_PLAN.md` | Commercial launch, onboarding, exit and support plan |
@@ -334,5 +335,5 @@ Backend environment variables:
 - **Schema version**: Migration 15, schema_phase `'10'`
 - **Backend tests**: 131 (including the 50,000-row import job)
 - **Web tests**: 44 (13 files)
-- **Mobile**: Phase 6 properties and attachments screens added; Phase 9 help screen and account deletion request added; local format, analyze and 26 tests pass; real-device checks are still open
+- **Mobile**: Android release build ready (version 1.0.0, app ID `com.realestateleadcrm.app`, signed `.aab`/`.apk` via `mobile/tool/build_android_release.sh`, icons and Play graphics, sign-in gate, token refresh and sign-out); local format, analyze and 30 tests pass; rebuild with the real API URL and real-device checks before upload
 - **E2E journeys**: 10 in the suite (1, 2, 3, 4, 5, 6, 7, 8, 9, 10); all 10 pass on a fresh Compose stack

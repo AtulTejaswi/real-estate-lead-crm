@@ -1,4 +1,4 @@
-package com.example.crm_mobile
+package com.realestateleadcrm.app
 
 import io.flutter.embedding.android.FlutterActivity
 

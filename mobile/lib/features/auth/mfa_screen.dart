@@ -42,11 +42,11 @@ class _MfaScreenState extends ConsumerState<MfaScreen> {
           );
       final accessToken = response.data?['accessToken'];
       if (accessToken is String && accessToken.isNotEmpty) {
-        await writeStoredToken(accessTokenKey, accessToken);
         final refreshToken = response.data?['refreshToken'];
-        if (refreshToken is String && refreshToken.isNotEmpty) {
-          await writeStoredToken(refreshTokenKey, refreshToken);
-        }
+        await startSession(
+          accessToken: accessToken,
+          refreshToken: refreshToken is String ? refreshToken : null,
+        );
       }
       if (!mounted) return;
       GoRouter.maybeOf(context)?.go('/home');

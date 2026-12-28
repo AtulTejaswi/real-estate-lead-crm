@@ -1,0 +1,6 @@
+# Copy to mobile/android/key.properties (ignored by git) and fill with real values.
+# Keep the keystore file and these passwords backed up; Play needs the same upload key for every update.
+storeFile=app/upload-keystore.jks
+storePassword=change-me
+keyAlias=upload
+keyPassword=change-me

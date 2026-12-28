@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crm_mobile/core/api/api_client.dart';
 import 'package:crm_mobile/core/router/app_router.dart';
+import 'package:crm_mobile/features/auth/auth_storage.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:crm_mobile/features/properties/attachment_actions.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
 import 'package:crm_mobile/features/properties/property_detail_screen.dart';
@@ -92,6 +94,18 @@ Map<String, dynamic> _page(List<Map<String, dynamic>> items) => {
 };
 
 void main() {
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await startSession(
+      accessToken: 'test-access',
+      refreshToken: 'test-refresh',
+    );
+  });
+
+  tearDown(() async {
+    await clearSession();
+  });
+
   testWidgets('PropertiesScreen lists properties from the API', (tester) async {
     final adapter = _FakeAdapter((options) async {
       if (options.path == '/properties') {
