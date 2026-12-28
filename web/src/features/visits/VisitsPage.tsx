@@ -309,6 +309,7 @@ export function VisitsPage() {
       {loading ? <p role="status">Loading visits…</p> : null}
       {!loading && visits.length === 0 ? <p>No site visits yet. Schedule one above.</p> : null}
       {visits.length > 0 ? (
+        <div className="table-scroll">
         <table>
           <thead>
             <tr>
@@ -357,6 +358,7 @@ export function VisitsPage() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
 
       {outcomeVisit ? (

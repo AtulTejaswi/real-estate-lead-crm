@@ -263,6 +263,7 @@ export function FollowUpsPage() {
         <p>No follow-ups in this view. Schedule one above or change the view.</p>
       ) : null}
       {tasks.length > 0 ? (
+        <div className="table-scroll">
         <table>
           <thead>
             <tr>
@@ -330,6 +331,7 @@ export function FollowUpsPage() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
 
       {action?.kind === 'complete' ? (

@@ -403,6 +403,7 @@ export function SettingsPage() {
           <p>
             Showing {requests.length} of {requestTotal} requests.
           </p>
+          <div className="table-scroll">
           <table aria-label="Privacy requests">
             <thead>
               <tr>
@@ -425,6 +426,7 @@ export function SettingsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
     </section>

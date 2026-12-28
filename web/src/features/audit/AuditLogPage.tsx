@@ -86,6 +86,7 @@ export function AuditLogPage() {
 
       {error ? <p className="error-message">{error}</p> : null}
 
+      <div className="table-scroll">
       <table>
         <thead>
           <tr>
@@ -113,6 +114,7 @@ export function AuditLogPage() {
           ))}
         </tbody>
       </table>
+      </div>
 
       {nextCursor ? (
         <button

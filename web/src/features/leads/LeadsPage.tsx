@@ -643,6 +643,7 @@ export function LeadsPage() {
                   </label>
                 </p>
               ) : null}
+              <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
@@ -683,6 +684,7 @@ export function LeadsPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </>
           ) : null}
 

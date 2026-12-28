@@ -126,6 +126,7 @@ export function TeamsPage() {
         </button>
       </form>
       {error ? <p className="error-message">{error}</p> : null}
+      <div className="table-scroll">
       <table>
         <thead>
           <tr>
@@ -141,6 +142,7 @@ export function TeamsPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

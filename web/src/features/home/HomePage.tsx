@@ -10,6 +10,16 @@ import {
   type NotificationView,
   type SiteVisit,
 } from '../../api/scheduling';
+import { Icon } from '../../app/icons';
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  const second = parts[1] ?? '';
+  if (!first) return '?';
+  if (!second) return first.slice(0, 2).toUpperCase();
+  return ((first[0] ?? '') + (second[0] ?? '')).toUpperCase();
+}
 
 export function HomePage() {
   const [overdue, setOverdue] = useState<FollowUp[]>([]);
@@ -89,91 +99,300 @@ export function HomePage() {
 
   return (
     <section className="page home-page">
-      <h1>Home</h1>
+      <div className="page-head">
+        <div>
+          <p className="eyebrow">Dashboard</p>
+          <h1>Home</h1>
+          <p className="page-subtitle">Here is what needs your attention today.</p>
+        </div>
+        <div className="page-actions">
+          <Link className="btn btn-secondary" to="/reports">
+            <Icon name="reports" size={16} />
+            View reports
+          </Link>
+          <Link className="btn btn-primary" to="/follow-ups">
+            <Icon name="followups" size={16} />
+            Review follow-ups
+          </Link>
+        </div>
+      </div>
+
       {error ? (
         <p className="error-message" role="alert">
           {error}
         </p>
       ) : null}
-      {loading ? <p role="status">Loading Home…</p> : null}
+      {loading ? (
+        <p role="status" className="loading-state">
+          Loading Home…
+        </p>
+      ) : null}
 
-      <div className="summary-row">
-        <p>
-          <Link to="/follow-ups">Overdue follow-ups</Link>: <strong>{overdue.length}</strong>
-        </p>
-        <p>
-          <Link to="/follow-ups">Due today</Link>: <strong>{today.length}</strong>
-        </p>
-        <p>
-          <Link to="/visits">Upcoming visits</Link>: <strong>{visits.length}</strong>
-        </p>
-        <p>
-          <Link to="/leads">Open leads without a next action</Link>:{' '}
-          <strong>{withoutNextAction}</strong>
-        </p>
+      <div className="stats-grid">
+        <Link to="/follow-ups" className="stat-card stat-card--rose">
+          <span className="stat-icon">
+            <Icon name="alert" size={20} />
+          </span>
+          <span className="stat-body">
+            <span className="stat-label">Overdue follow-ups</span>
+            <strong className="stat-value">{overdue.length}</strong>
+            <span className="stat-hint">Reach out to these first</span>
+          </span>
+        </Link>
+        <Link to="/follow-ups" className="stat-card stat-card--amber">
+          <span className="stat-icon">
+            <Icon name="clock" size={20} />
+          </span>
+          <span className="stat-body">
+            <span className="stat-label">Due today</span>
+            <strong className="stat-value">{today.length}</strong>
+            <span className="stat-hint">Tasks planned for today</span>
+          </span>
+        </Link>
+        <Link to="/visits" className="stat-card stat-card--green">
+          <span className="stat-icon">
+            <Icon name="visits" size={20} />
+          </span>
+          <span className="stat-body">
+            <span className="stat-label">Upcoming visits</span>
+            <strong className="stat-value">{visits.length}</strong>
+            <span className="stat-hint">Site visits on the calendar</span>
+          </span>
+        </Link>
+        <Link to="/leads" className="stat-card stat-card--slate">
+          <span className="stat-icon">
+            <Icon name="leads" size={20} />
+          </span>
+          <span className="stat-body">
+            <span className="stat-label">Open leads without a next action</span>
+            <strong className="stat-value">{withoutNextAction}</strong>
+            <span className="stat-hint">Give every lead a next step</span>
+          </span>
+        </Link>
       </div>
 
-      <h2>Overdue</h2>
-      {overdue.length === 0 ? (
-        <p>No overdue follow-ups.</p>
-      ) : (
-        <ul aria-label="Overdue follow-ups">
-          {overdue.map((task) => (
-            <li key={task.id}>
-              <Link to={`/leads/${task.lead.id}`}>
-                {task.lead.leadNumber} {task.lead.name}
-              </Link>{' '}
-              — {task.type} due {new Date(task.dueAt).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="dash-grid">
+        <div className="dash-main">
+          <section className="panel panel--urgent">
+            <div className="panel-head">
+              <h2>
+                Overdue
+                <span className="panel-count panel-count--urgent">{overdue.length}</span>
+              </h2>
+              <Link className="panel-link" to="/follow-ups">
+                View all <Icon name="chevron-right" size={14} />
+              </Link>
+            </div>
+            {overdue.length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-icon">
+                  <Icon name="check" size={16} />
+                </span>
+                <p>No overdue follow-ups.</p>
+                <span>You are all caught up here.</span>
+              </div>
+            ) : (
+              <ul className="task-list" aria-label="Overdue follow-ups">
+                {overdue.map((task) => (
+                  <li className="task-item" key={task.id}>
+                    <span className="task-avatar" aria-hidden="true">
+                      {initialsOf(task.lead.name)}
+                    </span>
+                    <span className="task-info">
+                      <Link className="task-name" to={`/leads/${task.lead.id}`}>
+                        {task.lead.leadNumber} {task.lead.name}
+                      </Link>
+                      <span className="task-meta">
+                        <span className="pill pill--danger">{task.type}</span>
+                        <span>due {new Date(task.dueAt).toLocaleString()}</span>
+                      </span>
+                    </span>
+                    <Link
+                      className="row-arrow"
+                      to={`/leads/${task.lead.id}`}
+                      aria-label={`Open ${task.lead.name}`}
+                    >
+                      <Icon name="chevron-right" size={17} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <h2>Today</h2>
-      {today.length === 0 ? (
-        <p>No follow-ups due today.</p>
-      ) : (
-        <ul aria-label="Today's follow-ups">
-          {today.map((task) => (
-            <li key={task.id}>
-              <Link to={`/leads/${task.lead.id}`}>
-                {task.lead.leadNumber} {task.lead.name}
-              </Link>{' '}
-              — {task.type} due {new Date(task.dueAt).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      )}
+          <section className="panel">
+            <div className="panel-head">
+              <h2>
+                Today
+                <span className="panel-count">{today.length}</span>
+              </h2>
+              <Link className="panel-link" to="/follow-ups">
+                View all <Icon name="chevron-right" size={14} />
+              </Link>
+            </div>
+            {today.length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-icon">
+                  <Icon name="check" size={16} />
+                </span>
+                <p>No follow-ups due today.</p>
+                <span>Your day is clear for now.</span>
+              </div>
+            ) : (
+              <ul className="task-list" aria-label="Today's follow-ups">
+                {today.map((task) => (
+                  <li className="task-item" key={task.id}>
+                    <span className="task-avatar" aria-hidden="true">
+                      {initialsOf(task.lead.name)}
+                    </span>
+                    <span className="task-info">
+                      <Link className="task-name" to={`/leads/${task.lead.id}`}>
+                        {task.lead.leadNumber} {task.lead.name}
+                      </Link>
+                      <span className="task-meta">
+                        <span className="pill pill--amber">{task.type}</span>
+                        <span>due {new Date(task.dueAt).toLocaleString()}</span>
+                      </span>
+                    </span>
+                    <Link
+                      className="row-arrow"
+                      to={`/leads/${task.lead.id}`}
+                      aria-label={`Open ${task.lead.name}`}
+                    >
+                      <Icon name="chevron-right" size={17} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
-      <h2>Upcoming visits</h2>
-      {visits.length === 0 ? (
-        <p>No upcoming site visits.</p>
-      ) : (
-        <ul aria-label="Upcoming visits">
-          {visits.map((visit) => (
-            <li key={visit.id}>
-              <Link to={`/leads/${visit.lead.id}`}>{visit.lead.name}</Link> — {visit.location} at{' '}
-              {new Date(visit.scheduledAt).toLocaleString()} ({visit.agent.name})
-            </li>
-          ))}
-        </ul>
-      )}
+        <div className="dash-side">
+          <section className="panel">
+            <div className="panel-head">
+              <h2>
+                Upcoming visits
+                <span className="panel-count">{visits.length}</span>
+              </h2>
+              <Link className="panel-link" to="/visits">
+                View all <Icon name="chevron-right" size={14} />
+              </Link>
+            </div>
+            {visits.length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-icon">
+                  <Icon name="check" size={16} />
+                </span>
+                <p>No upcoming site visits.</p>
+                <span>Schedule a visit from any lead.</span>
+              </div>
+            ) : (
+              <ul className="task-list" aria-label="Upcoming visits">
+                {visits.map((visit) => {
+                  const date = new Date(visit.scheduledAt);
+                  return (
+                    <li className="visit-item" key={visit.id}>
+                      <span className="visit-date" aria-hidden="true">
+                        <strong>{date.getDate()}</strong>
+                        <span>{date.toLocaleString(undefined, { month: 'short' })}</span>
+                      </span>
+                      <span className="task-info">
+                        <Link className="task-name" to={`/leads/${visit.lead.id}`}>
+                          {visit.lead.name}
+                        </Link>
+                        <span className="task-meta">
+                          {visit.location} at {date.toLocaleString()} ({visit.agent.name})
+                        </span>
+                      </span>
+                      <Link
+                        className="row-arrow"
+                        to={`/leads/${visit.lead.id}`}
+                        aria-label={`Open visit for ${visit.lead.name}`}
+                      >
+                        <Icon name="chevron-right" size={17} />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
-      <h2>Notifications</h2>
-      {notifications.length === 0 ? (
-        <p>No unread notifications.</p>
-      ) : (
-        <ul aria-label="Unread notifications">
-          {notifications.map((notification) => (
-            <li key={notification.id}>
-              <strong>{notification.title}</strong> {notification.body}{' '}
-              <button type="button" onClick={() => void markRead(notification.id)}>
-                Mark read
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+          <section className="panel">
+            <div className="panel-head">
+              <h2>
+                Notifications
+                <span className="panel-count">{notifications.length}</span>
+              </h2>
+            </div>
+            {notifications.length === 0 ? (
+              <div className="empty-state">
+                <span className="empty-icon">
+                  <Icon name="check" size={16} />
+                </span>
+                <p>No unread notifications.</p>
+                <span>You are up to date.</span>
+              </div>
+            ) : (
+              <ul className="notification-list" aria-label="Unread notifications">
+                {notifications.map((notification) => (
+                  <li className="notification-item" key={notification.id}>
+                    <span className="notification-dot" aria-hidden="true" />
+                    <span className="notification-body">
+                      <strong>{notification.title}</strong>
+                      <p>{notification.body}</p>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm notification-action"
+                      onClick={() => void markRead(notification.id)}
+                    >
+                      Mark read
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel panel--quick">
+            <div className="panel-head">
+              <h2>Quick actions</h2>
+            </div>
+            <div className="quick-list">
+              <Link className="quick-link" to="/leads">
+                <span className="quick-icon">
+                  <Icon name="plus" size={16} />
+                </span>
+                Add a new lead
+                <Icon name="chevron-right" size={15} />
+              </Link>
+              <Link className="quick-link" to="/imports">
+                <span className="quick-icon">
+                  <Icon name="imports" size={16} />
+                </span>
+                Import leads from a file
+                <Icon name="chevron-right" size={15} />
+              </Link>
+              <Link className="quick-link" to="/visits">
+                <span className="quick-icon">
+                  <Icon name="visits" size={16} />
+                </span>
+                Plan a site visit
+                <Icon name="chevron-right" size={15} />
+              </Link>
+              <Link className="quick-link" to="/reports">
+                <span className="quick-icon">
+                  <Icon name="reports" size={16} />
+                </span>
+                See team reports
+                <Icon name="chevron-right" size={15} />
+              </Link>
+            </div>
+          </section>
+        </div>
+      </div>
     </section>
   );
 }

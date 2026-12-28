@@ -1,21 +1,51 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { getAccessToken, refresh, setAccessToken, validateSession } from '../api/auth';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import {
+  getAccessToken,
+  getMe,
+  logout,
+  refresh,
+  setAccessToken,
+  validateSession,
+  type MeResponse,
+} from '../api/auth';
+import { BrandMark } from './BrandMark';
+import { Icon, type IconName } from './icons';
 
-const NAV_ITEMS = [
-  { to: '/home', label: 'Home' },
-  { to: '/leads', label: 'Leads' },
-  { to: '/imports', label: 'Import' },
-  { to: '/follow-ups', label: 'Follow-ups' },
-  { to: '/visits', label: 'Visits' },
-  { to: '/properties', label: 'Properties' },
-  { to: '/reports', label: 'Reports' },
-  { to: '/users', label: 'Users' },
-  { to: '/teams', label: 'Teams' },
-  { to: '/audit', label: 'Audit log' },
-  { to: '/settings', label: 'Settings' },
-  { to: '/help', label: 'Help' },
-] as const;
+const NAV_GROUPS: ReadonlyArray<{
+  label: string;
+  items: ReadonlyArray<{ to: string; label: string; icon: IconName }>;
+}> = [
+  {
+    label: 'Workspace',
+    items: [
+      { to: '/home', label: 'Home', icon: 'home' },
+      { to: '/leads', label: 'Leads', icon: 'leads' },
+      { to: '/follow-ups', label: 'Follow-ups', icon: 'followups' },
+      { to: '/visits', label: 'Visits', icon: 'visits' },
+      { to: '/properties', label: 'Properties', icon: 'properties' },
+    ],
+  },
+  {
+    label: 'Tools',
+    items: [
+      { to: '/imports', label: 'Import', icon: 'imports' },
+      { to: '/reports', label: 'Reports', icon: 'reports' },
+    ],
+  },
+  {
+    label: 'Organisation',
+    items: [
+      { to: '/users', label: 'Users', icon: 'users' },
+      { to: '/teams', label: 'Teams', icon: 'teams' },
+      { to: '/audit', label: 'Audit log', icon: 'audit' },
+      { to: '/settings', label: 'Settings', icon: 'settings' },
+      { to: '/help', label: 'Help', icon: 'help' },
+    ],
+  },
+];
+
+const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 const PUBLIC_PATHS = new Set([
   '/sign-in',
@@ -27,10 +57,40 @@ const PUBLIC_PATHS = new Set([
   '/account-deletion',
 ]);
 
+const ROLE_LABELS: Record<string, string> = {
+  ADMIN: 'Admin',
+  MANAGER: 'Manager',
+  AGENT: 'Agent',
+  VIEWER: 'Viewer',
+  SUPER_ADMIN: 'Super admin',
+};
+
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  const last = parts[parts.length - 1] ?? '';
+  if (!first) return 'U';
+  if (parts.length === 1) return first.slice(0, 2).toUpperCase();
+  return ((first[0] ?? '') + (last[0] ?? '')).toUpperCase();
+}
+
+function Brand({ subtitle }: { subtitle?: string }) {
+  return (
+    <Link className="brand" to="/home">
+      <BrandMark />
+      <span className="brand-text">
+        <span className="brand-name">Real Estate CRM</span>
+        {subtitle ? <span className="brand-sub">{subtitle}</span> : null}
+      </span>
+    </Link>
+  );
+}
+
 export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [readyPath, setReadyPath] = useState<string | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
 
   useEffect(() => {
     if (PUBLIC_PATHS.has(location.pathname)) {
@@ -62,7 +122,70 @@ export function AppLayout() {
     };
   }, [location.pathname, navigate]);
 
-  const isReady = PUBLIC_PATHS.has(location.pathname) || readyPath === location.pathname;
+  useEffect(() => {
+    if (PUBLIC_PATHS.has(location.pathname)) {
+      return;
+    }
+    let cancelled = false;
+    getMe()
+      .then((result) => {
+        if (!cancelled) setMe(result);
+      })
+      .catch(() => {
+        /* Keep the shell usable if profile details cannot be loaded. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [location.pathname]);
+
+  const isPublic = PUBLIC_PATHS.has(location.pathname);
+  const isSignIn = location.pathname === '/sign-in';
+
+  if (isPublic) {
+    return (
+      <div className={isSignIn ? 'public-shell public-shell--auth' : 'public-shell'}>
+        <a className="skip-link" href="#main">
+          Skip to main content
+        </a>
+        {!isSignIn ? (
+          <header className="public-header">
+            <Brand subtitle="Sales workspace" />
+          </header>
+        ) : null}
+        <main
+          id="main"
+          className={isSignIn ? 'public-main public-main--flush' : 'public-main'}
+          tabIndex={-1}
+        >
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
+  const isReady = readyPath === location.pathname;
+  const currentItem =
+    [...NAV_ITEMS]
+      .sort((a, b) => b.to.length - a.to.length)
+      .find((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)) ??
+    null;
+  const currentTitle = currentItem?.label ?? 'Workspace';
+  const displayName = me?.name?.trim() || 'Your workspace';
+  const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : 'Member';
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+
+  const handleSignOut = async () => {
+    try {
+      await logout();
+    } finally {
+      void navigate('/sign-in', { replace: true });
+    }
+  };
 
   return (
     <>
@@ -70,34 +193,81 @@ export function AppLayout() {
         Skip to main content
       </a>
       <div className="app-shell">
-        <header className="app-header">
-          <div className="brand">
-            <span className="brand-name">Real Estate CRM</span>
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            <Brand subtitle="Sales workspace" />
             {import.meta.env.DEV ? (
               <span className="dev-banner" data-testid="dev-banner">
                 DEV
               </span>
             ) : null}
           </div>
-          <NavLink className="sign-in-link" to="/sign-in">
-            Sign in
-          </NavLink>
-        </header>
-        <div className="app-body">
+
           <nav className="app-nav" aria-label="Main">
-            <ul>
-              {NAV_ITEMS.map((item) => (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-                  >
-                    {item.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
+            {NAV_GROUPS.map((group) => (
+              <div className="nav-group" key={group.label}>
+                <p className="nav-group-label">{group.label}</p>
+                <ul>
+                  {group.items.map((item) => (
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                      >
+                        <Icon name={item.icon} size={17} />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </nav>
+
+          <div className="sidebar-foot">
+            <div className="sidebar-card">
+              <p className="sidebar-card-title">Keep every deal moving</p>
+              <p className="sidebar-card-text">
+                Log the next step after every call. Overdue tasks show first on Home.
+              </p>
+              <Link className="sidebar-card-link" to="/help">
+                Open help centre <Icon name="arrow-right" size={14} />
+              </Link>
+            </div>
+          </div>
+        </aside>
+
+        <div className="app-workspace">
+          <header className="topbar">
+            <div className="topbar-left">
+              <span className="topbar-crumb">Workspace</span>
+              <span className="topbar-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="topbar-title">{currentTitle}</span>
+            </div>
+            <div className="topbar-right">
+              <span className="topbar-date">{today}</span>
+              <div className="user-chip">
+                <span className="avatar" aria-hidden="true">
+                  {initialsOf(me?.name ?? '')}
+                </span>
+                <span className="user-meta">
+                  <span className="user-name">{displayName}</span>
+                  <span className="user-role">{roleLabel}</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm signout-btn"
+                aria-label="Sign out"
+                onClick={() => void handleSignOut()}
+              >
+                <Icon name="logout" size={16} />
+                <span className="signout-label">Sign out</span>
+              </button>
+            </div>
+          </header>
           <main id="main" className="app-main" tabIndex={-1}>
             {isReady ? <Outlet /> : null}
           </main>

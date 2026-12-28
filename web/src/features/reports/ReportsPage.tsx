@@ -169,6 +169,7 @@ export function ReportsPage() {
       {byStage ? (
         <>
           <h2>Leads by stage</h2>
+          <div className="table-scroll">
           <table aria-label="Leads by stage">
             <thead>
               <tr>
@@ -187,12 +188,14 @@ export function ReportsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
 
       {bySource ? (
         <>
           <h2>Leads by source</h2>
+          <div className="table-scroll">
           <table aria-label="Leads by source">
             <thead>
               <tr>
@@ -215,12 +218,14 @@ export function ReportsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
 
       {trend ? (
         <>
           <h2>Monthly trend</h2>
+          <div className="table-scroll">
           <table aria-label="Monthly trend">
             <thead>
               <tr>
@@ -243,12 +248,14 @@ export function ReportsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
 
       {conversion ? (
         <>
           <h2>Conversion cohorts</h2>
+          <div className="table-scroll">
           <table aria-label="Conversion cohorts">
             <thead>
               <tr>
@@ -269,12 +276,14 @@ export function ReportsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </>
       ) : null}
 
       <h2>Agent performance</h2>
       {agentsForbidden ? <p>Agent performance is available to Admins and Managers.</p> : null}
       {agents ? (
+        <div className="table-scroll">
         <table aria-label="Agent performance">
           <thead>
             <tr>
@@ -303,6 +312,7 @@ export function ReportsPage() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
     </section>
   );

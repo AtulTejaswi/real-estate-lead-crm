@@ -215,6 +215,7 @@ export function UsersPage() {
         </p>
       ) : null}
       {error ? <p className="error-message">{error}</p> : null}
+      <div className="table-scroll">
       <table>
         <thead>
           <tr>
@@ -262,6 +263,7 @@ export function UsersPage() {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }

@@ -181,6 +181,7 @@ export function PropertiesPage() {
       {loading ? <p role="status">Loading properties…</p> : null}
       {!loading && properties.length === 0 ? <p>No properties yet.</p> : null}
       {properties.length > 0 ? (
+        <div className="table-scroll">
         <table>
           <thead>
             <tr>
@@ -224,6 +225,7 @@ export function PropertiesPage() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
     </section>
   );
