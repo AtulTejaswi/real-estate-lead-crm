@@ -9,6 +9,7 @@ Status: ready for a human with hosting access. The code-side staging configurati
 - `infra/tls/Caddyfile.example`: host-level TLS terminator with automatic certificates.
 - `infra/scripts/staging-check.sh`: post-deploy HTTPS/header/actuator/certificate check.
 - `infra/loadtest/read-load.js`: bounded read load test for staging.
+- `infra/loadtest/load-soak.mjs`, `infra/scripts/run-load-soak.sh` and `docs/phase-11/LOAD_SOAK_REPORT.md`: small local load and soak check on a fresh isolated stack (passed 28 Dec 2026, 0 errors). The staging run with 200,000 leads and a 24 to 72 hour soak is still open.
 - `docs/runbooks/staging-server-setup.md`: short copy-paste command list for host hardening, Caddy TLS, `.env.staging` and the first Admin bootstrap, with the list of details to collect from the owner.
 - `docs/runbooks/staging-deploy.md`: step-by-step deploy, check, UAT and beta runbook.
 - `docs/runbooks/performance-and-soak-test.md`: performance and soak procedure.

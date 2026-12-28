@@ -106,6 +106,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 | Item | Status | What it means for the business |
 |------|--------|--------------------------------|
 | **Phase 10: hardening, staging and release** | Local part complete; external items open | Local backup, restore drill, health monitor, security checks, runbooks, MFA key rotation, staging Compose/nginx/Caddy config, staging check script and read-load script are done. Still left (needs a human): penetration test by an outside tester, HTTPS/HSTS on a real server (deploy staging), encrypted offsite backups, external monitoring and log storage, release-tag image scan run on a real tag (CI job ready), mobile device checks, accessibility audit, load/soak runs, lawyer review, product identifiers and store accounts. Plans: `docs/phase-10/PHASE_10_REPORT.md`, `docs/phase-11/PHASE_11_PLAN.md`, `docs/phase-12/RELEASE_CHECKLIST.md`, `docs/phase-13/LAUNCH_PLAN.md` |
+| **Local load and soak check** | Passed (small local run) | `bash infra/scripts/run-load-soak.sh` ran on a fresh isolated stack with 0 errors: 10 concurrent users for 20 s and 5 concurrent users for 60 s (p95 reads 39.7 ms, writes 49.9 ms at peak). Still open: the full staging run with a realistic dataset, 100 concurrent users and a 24 to 72 hour soak. See `docs/phase-11/LOAD_SOAK_REPORT.md` |
 | **Mobile app checks** | Code checks pass locally; device checks open | Flutter 3.50.4 and Dart 3.14.4 run the format check, analyze and 26 tests locally. The Phase 6 properties list, detail, edit and attachments screens are built. The app is not yet built, signed or tested on real Android and iOS devices |
 | **Phase 9 E2E for the mobile deletion request** | Not covered by a browser journey | The web journey checks that the public account deletion page opens without sign-in. The mobile "Request account deletion" button is covered by a mobile widget test that now passes locally, but not by a browser journey |
 | **Help page update notice in the E2E run** | Partly mocked | Journey 10 checks the real version check through the server. It checks the Help page update message with a mocked response, because the demo stack has no support contact or help URL set |
@@ -202,6 +203,7 @@ bash infra/scripts/backup.sh                  # back up database and files to ba
 bash infra/scripts/restore-drill.sh           # restore the newest backup in a separate stack and compare
 bash infra/scripts/monitor.sh                 # health, disk, backup age and token scan (use --watch to repeat)
 bash infra/scripts/security-check.sh          # local security evidence (add --rate-limit to probe login limits)
+bash infra/scripts/run-load-soak.sh           # small local load/soak check on a fresh isolated stack (results: docs/phase-11/LOAD_SOAK_REPORT.md)
 ```
 
 After staging is deployed behind HTTPS (see `docs/runbooks/staging-deploy.md`):

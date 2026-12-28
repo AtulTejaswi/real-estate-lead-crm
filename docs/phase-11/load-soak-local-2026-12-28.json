@@ -1,0 +1,287 @@
+{
+  "generatedAt": "2026-12-28T07:18:14.680Z",
+  "baseUrl": "http://127.0.0.1:18095",
+  "node": "v25.2.1",
+  "platform": "win32",
+  "parameters": {
+    "loadConcurrency": 10,
+    "loadSeconds": 20,
+    "soakConcurrency": 5,
+    "soakSeconds": 60,
+    "warmupSeconds": 2,
+    "thinkMs": 100,
+    "seedLeads": 25
+  },
+  "thresholds": {
+    "readP95Ms": 500,
+    "writeP95Ms": 800,
+    "errorRate": 0.001
+  },
+  "phases": [
+    {
+      "phase": "load",
+      "durationSeconds": 20.04,
+      "concurrency": 10,
+      "totalRequests": 1627,
+      "requestsPerSecond": 81.18,
+      "errorCount": 0,
+      "errorRate": 0,
+      "statusCounts": {
+        "200": 1412,
+        "201": 215
+      },
+      "kindStats": {
+        "read": {
+          "count": 1412,
+          "p50Ms": 11.4,
+          "p95Ms": 39.7,
+          "p99Ms": 57.6,
+          "maxMs": 82.6
+        },
+        "write": {
+          "count": 215,
+          "p50Ms": 17.8,
+          "p95Ms": 49.9,
+          "p99Ms": 81.4,
+          "maxMs": 87
+        }
+      },
+      "operations": [
+        {
+          "op": "GET /follow-ups",
+          "kind": "read",
+          "count": 118,
+          "errors": 0,
+          "p50Ms": 10.3,
+          "p95Ms": 38,
+          "p99Ms": 44.4,
+          "maxMs": 47.7
+        },
+        {
+          "op": "GET /leads?page=0&size=20",
+          "kind": "read",
+          "count": 294,
+          "errors": 0,
+          "p50Ms": 10.9,
+          "p95Ms": 40.1,
+          "p99Ms": 51.9,
+          "maxMs": 59.1
+        },
+        {
+          "op": "GET /leads?q=Seed",
+          "kind": "read",
+          "count": 175,
+          "errors": 0,
+          "p50Ms": 11.7,
+          "p95Ms": 42.7,
+          "p99Ms": 50.5,
+          "maxMs": 53.6
+        },
+        {
+          "op": "GET /leads/{id}",
+          "kind": "read",
+          "count": 199,
+          "errors": 0,
+          "p50Ms": 10.2,
+          "p95Ms": 32.1,
+          "p99Ms": 45,
+          "maxMs": 53.4
+        },
+        {
+          "op": "GET /me",
+          "kind": "read",
+          "count": 95,
+          "errors": 0,
+          "p50Ms": 10.3,
+          "p95Ms": 34.7,
+          "p99Ms": 48.9,
+          "maxMs": 48.9
+        },
+        {
+          "op": "GET /properties",
+          "kind": "read",
+          "count": 130,
+          "errors": 0,
+          "p50Ms": 10,
+          "p95Ms": 35.4,
+          "p99Ms": 55.1,
+          "maxMs": 79.6
+        },
+        {
+          "op": "GET /reports/by-stage",
+          "kind": "read",
+          "count": 90,
+          "errors": 0,
+          "p50Ms": 10.6,
+          "p95Ms": 29,
+          "p99Ms": 37.8,
+          "maxMs": 37.8
+        },
+        {
+          "op": "GET /reports/dashboard",
+          "kind": "read",
+          "count": 206,
+          "errors": 0,
+          "p50Ms": 14.8,
+          "p95Ms": 60,
+          "p99Ms": 74.9,
+          "maxMs": 82.6
+        },
+        {
+          "op": "GET /stages",
+          "kind": "read",
+          "count": 105,
+          "errors": 0,
+          "p50Ms": 10.1,
+          "p95Ms": 33.2,
+          "p99Ms": 43.7,
+          "maxMs": 47.8
+        },
+        {
+          "op": "POST /leads",
+          "kind": "write",
+          "count": 215,
+          "errors": 0,
+          "p50Ms": 17.8,
+          "p95Ms": 49.9,
+          "p99Ms": 81.4,
+          "maxMs": 87
+        }
+      ],
+      "passed": true
+    },
+    {
+      "phase": "soak",
+      "durationSeconds": 60.11,
+      "concurrency": 5,
+      "totalRequests": 2470,
+      "requestsPerSecond": 41.09,
+      "errorCount": 0,
+      "errorRate": 0,
+      "statusCounts": {
+        "200": 2159,
+        "201": 311
+      },
+      "kindStats": {
+        "read": {
+          "count": 2159,
+          "p50Ms": 10.7,
+          "p95Ms": 21.8,
+          "p99Ms": 34.5,
+          "maxMs": 70.8
+        },
+        "write": {
+          "count": 311,
+          "p50Ms": 15.1,
+          "p95Ms": 30.2,
+          "p99Ms": 57.4,
+          "maxMs": 65.8
+        }
+      },
+      "operations": [
+        {
+          "op": "GET /follow-ups",
+          "kind": "read",
+          "count": 145,
+          "errors": 0,
+          "p50Ms": 9.6,
+          "p95Ms": 18,
+          "p99Ms": 26.2,
+          "maxMs": 26.2
+        },
+        {
+          "op": "GET /leads?page=0&size=20",
+          "kind": "read",
+          "count": 447,
+          "errors": 0,
+          "p50Ms": 10.8,
+          "p95Ms": 22.5,
+          "p99Ms": 38.3,
+          "maxMs": 51
+        },
+        {
+          "op": "GET /leads?q=Seed",
+          "kind": "read",
+          "count": 284,
+          "errors": 0,
+          "p50Ms": 11.7,
+          "p95Ms": 22.4,
+          "p99Ms": 31.8,
+          "maxMs": 70.8
+        },
+        {
+          "op": "GET /leads/{id}",
+          "kind": "read",
+          "count": 342,
+          "errors": 0,
+          "p50Ms": 9.7,
+          "p95Ms": 18.3,
+          "p99Ms": 24.6,
+          "maxMs": 51.2
+        },
+        {
+          "op": "GET /me",
+          "kind": "read",
+          "count": 144,
+          "errors": 0,
+          "p50Ms": 9.8,
+          "p95Ms": 20.1,
+          "p99Ms": 26.7,
+          "maxMs": 35.9
+        },
+        {
+          "op": "GET /properties",
+          "kind": "read",
+          "count": 151,
+          "errors": 0,
+          "p50Ms": 9,
+          "p95Ms": 15.9,
+          "p99Ms": 23.1,
+          "maxMs": 24.3
+        },
+        {
+          "op": "GET /reports/by-stage",
+          "kind": "read",
+          "count": 171,
+          "errors": 0,
+          "p50Ms": 9.7,
+          "p95Ms": 21.1,
+          "p99Ms": 40.5,
+          "maxMs": 50.2
+        },
+        {
+          "op": "GET /reports/dashboard",
+          "kind": "read",
+          "count": 312,
+          "errors": 0,
+          "p50Ms": 12.7,
+          "p95Ms": 29.4,
+          "p99Ms": 38.4,
+          "maxMs": 48.5
+        },
+        {
+          "op": "GET /stages",
+          "kind": "read",
+          "count": 163,
+          "errors": 0,
+          "p50Ms": 9.8,
+          "p95Ms": 20.1,
+          "p99Ms": 42.8,
+          "maxMs": 45.8
+        },
+        {
+          "op": "POST /leads",
+          "kind": "write",
+          "count": 311,
+          "errors": 0,
+          "p50Ms": 15.1,
+          "p95Ms": 30.2,
+          "p99Ms": 57.4,
+          "maxMs": 65.8
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "passed": true
+}

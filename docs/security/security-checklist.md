@@ -117,4 +117,5 @@ Working-status update, not a compliance claim. Full report and the human/outside
 | Log redaction | API log scan for tokens, password fields, emails: clean; Spring Boot default user auto-configuration disabled (no generated security password line) | Local scan passes; log pipeline retention pending |
 | Key rotation | `docs/runbooks/key-rotation.md`; MFA encryption key versioning implemented (`V14`, `SecretCipher` current + old key versions, `SecretCipherTest` 4 tests) | Documented and tested; production rotation is a human step |
 | Server hardening | `docs/runbooks/server-hardening.md` | Checklist ready; real server provisioning pending (human) |
-| Penetration test, accessibility audit, load/soak | Not started | Outside tester / human |
+| Penetration test, accessibility audit | Not started | Outside tester / human |
+| Local load and soak | `infra/scripts/run-load-soak.sh` on fresh isolated stack, 28 Dec 2026: PASSED, 0 errors (load 10 workers/20 s, p95 reads 39.7 ms, writes 49.9 ms; soak 5 workers/60 s, p95 reads 21.8 ms, writes 30.2 ms); `docs/phase-11/LOAD_SOAK_REPORT.md` | Local small check done; staging load/soak with 200,000 leads and 24 to 72 hour soak pending (human) |

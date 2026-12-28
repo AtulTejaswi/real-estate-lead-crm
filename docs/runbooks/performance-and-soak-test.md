@@ -2,6 +2,10 @@
 
 Status: written 26 Dec 2026 for Phase 10. Run these checks on staging, never on local development data.
 
+## 0. Small local check (fresh stack, not staging)
+
+`bash infra/scripts/run-load-soak.sh` starts an isolated `crm-loadtest` stack on port 18095, bootstraps an Admin, and runs `infra/loadtest/load-soak.mjs`: load (10 workers, 20 s) and soak (5 workers, 60 s) over main read endpoints plus `POST /leads`. It removes the stack when done. Last local run (28 Dec 2026, current `main`, 15 migrations): PASSED, 0 errors; load p95 reads 39.7 ms, writes 49.9 ms; soak p95 reads 21.8 ms, writes 30.2 ms. Details and limits: `docs/phase-11/LOAD_SOAK_REPORT.md`. It uses `infra/nginx/loadtest-web.conf` with high edge limits, so it does not test the real edge rate limits and is not a substitute for sections 1 to 3 on staging.
+
 ## 1. Read load test
 
 `infra/loadtest/read-load.js` signs in once as an Agent without MFA and reads the leads list, dashboard, by-source, by-stage and `/me` endpoints across VUs.

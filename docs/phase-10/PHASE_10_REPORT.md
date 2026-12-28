@@ -56,7 +56,7 @@ These cannot be finished from this machine or by code alone:
 | Secrets | Generate real production secrets, rotate them, store offline | Human (key versioning is now implemented) | Yes |
 | Mobile | Build, sign and test the app on real Android and iOS devices (including logout cache clear, app-switcher privacy, TalkBack/VoiceOver) | Human with Flutter/Dart, device and store accounts | Yes |
 | Accessibility | WCAG 2.2 AA audit of web and equivalent mobile check with screen readers | Outside tester or trained human | Recommended before beta |
-| Performance | Load test and soak test on staging against targets | Human with a staging stack and k6 | Recommended before beta |
+| Performance | Load test and soak test on staging against targets (200,000 leads, 100 concurrent users, 24 to 72 hour soak). Small local check passed 28 Dec 2026 on a fresh stack: 0 errors, p95 reads 39.7 ms, p95 writes 49.9 ms at peak (`docs/phase-11/LOAD_SOAK_REPORT.md`) | Human with a staging stack and k6 | Recommended before beta |
 | Legal / privacy | Lawyer review of privacy notice, DPA, sub-processor list, breach runbook, consent per lead source | Lawyer | Yes (Phase 9 exit rule) |
 | Product decisions | Product name, domain, app identifiers (D2), store accounts, reviewer demo account | Owner | Yes before store release |
 
