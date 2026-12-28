@@ -4,9 +4,11 @@ import 'package:crm_mobile/app.dart';
 import 'package:crm_mobile/core/api/api_client.dart';
 import 'package:crm_mobile/core/router/app_router.dart';
 import 'package:crm_mobile/core/theme/tokens.dart';
+import 'package:crm_mobile/features/auth/auth_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _EmptyAdapter implements HttpClientAdapter {
@@ -56,6 +58,18 @@ Widget _app({String? initialLocation}) {
 }
 
 void main() {
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await startSession(
+      accessToken: 'test-access',
+      refreshToken: 'test-refresh',
+    );
+  });
+
+  tearDown(() async {
+    await clearSession();
+  });
+
   testWidgets(
     'shows the Home screen with the DEV badge and five destinations',
     (tester) async {
@@ -83,7 +97,7 @@ void main() {
 
     expect(theme.colorScheme.primary, DesignTokens.color_primary_500);
     expect(theme.scaffoldBackgroundColor, DesignTokens.color_surface_page);
-    expect(theme.appBarTheme.backgroundColor, DesignTokens.color_surface_card);
+    expect(theme.appBarTheme.backgroundColor, DesignTokens.color_primary_800);
     expect(
       theme.textTheme.headlineSmall?.fontWeight,
       DesignTokens.type_xl_weight,
