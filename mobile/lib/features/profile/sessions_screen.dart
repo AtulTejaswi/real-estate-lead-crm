@@ -76,6 +76,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             .toList(growable: false);
         _revokingId = null;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Device signed out.')),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -165,7 +168,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                   child: Text('No active sessions.'),
                 ),
               for (final session in _sessions) ...[
-                _buildSessionTile(context, session),
+                _buildSessionRow(context, session),
                 const Divider(),
               ],
               const SizedBox(height: 16),
@@ -189,38 +192,89 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     );
   }
 
-  Widget _buildSessionTile(BuildContext context, Map<String, dynamic> session) {
+  Widget _buildSessionRow(BuildContext context, Map<String, dynamic> session) {
     final id = session['id'] as String? ?? '';
     final current = session['current'] == true;
     final label = _deviceLabel(session);
     final agent = (session['userAgent'] as String?)?.trim();
     final ip = (session['ip'] as String?)?.trim();
-    final details = <String>[
-      if (agent != null && agent.isNotEmpty) agent,
-      if (ip != null && ip.isNotEmpty) 'IP: $ip',
-      'Last used: ${_formatTime(session['lastUsedAt'])}',
-      'Signed in: ${_formatTime(session['createdAt'])}',
-      'Expires: ${_formatTime(session['expiresAt'])}',
-    ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(current ? Icons.smartphone : Icons.devices_outlined),
-      title: Text(label),
-      subtitle: Text(
-        [
-          if (current) 'This device',
-          ...details,
-        ].join('\n'),
-      ),
-      isThreeLine: true,
-      trailing: current
-          ? null
-          : TextButton(
-              onPressed: _revokingId == id || id.isEmpty
-                  ? null
-                  : () => _revoke(id),
-              child: Text(_revokingId == id ? 'Signing out…' : 'Sign out'),
+    final detailStyle = Theme.of(context).textTheme.bodySmall;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(current ? Icons.smartphone : Icons.devices_outlined),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(label, style: Theme.of(context).textTheme.titleSmall),
+                    if (current)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'This device',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (agent != null && agent.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(agent, style: detailStyle),
+                ],
+                if (ip != null && ip.isNotEmpty) Text('IP: $ip', style: detailStyle),
+                Text(
+                  'Last used: ${_formatTime(session['lastUsedAt'])}',
+                  style: detailStyle,
+                ),
+                Text(
+                  'Signed in: ${_formatTime(session['createdAt'])}',
+                  style: detailStyle,
+                ),
+                Text(
+                  'Expires: ${_formatTime(session['expiresAt'])}',
+                  style: detailStyle,
+                ),
+                if (!current)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _revokingId == id || id.isEmpty
+                          ? null
+                          : () => _revoke(id),
+                      child: Text(
+                        _revokingId == id ? 'Signing out…' : 'Sign out',
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }

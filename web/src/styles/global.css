@@ -971,6 +971,24 @@ td a:hover {
   text-decoration: underline;
 }
 
+/* ---------- Security ---------- */
+
+.security-page .page-actions {
+  flex-wrap: wrap;
+}
+
+.security-page td {
+  vertical-align: top;
+}
+
+.security-page .security-agent {
+  max-width: 360px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* ---------- Messages and status ---------- */
 
 .error-message {
