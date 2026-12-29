@@ -1,6 +1,7 @@
 package com.example.crm.shared.security;
 
 import com.example.crm.shared.web.ProblemResponses;
+import jakarta.servlet.DispatcherType;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -64,7 +65,9 @@ public class SecurityConfig {
                                 "/api/v1/settings/**",
                                 "/api/v1/privacy-requests/**",
                                 "/api/v1/app-config"))
-                .authorizeHttpRequests(authz -> authz.requestMatchers(
+                .authorizeHttpRequests(authz -> authz.dispatcherTypeMatchers(DispatcherType.ERROR)
+                        .permitAll()
+                        .requestMatchers(
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
@@ -73,7 +76,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/reset",
                                 "/api/v1/auth/invitations/accept",
                                 "/api/v1/auth/mfa/verify",
-                                "/api/v1/app-config")
+                                "/api/v1/app-config",
+                                "/error")
                         .permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info")
                         .permitAll()
@@ -108,8 +112,9 @@ public class SecurityConfig {
                                 "/api/v1/privacy-requests/**",
                                 "/api/v1/audit-events")
                         .authenticated()
+                        // Deny by default: a new route stays closed until it is added here and to the matrix test.
                         .anyRequest()
-                        .permitAll())
+                        .denyAll())
                 .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exc ->
                         exc.authenticationEntryPoint((request, response, authException) -> ProblemResponses.write(

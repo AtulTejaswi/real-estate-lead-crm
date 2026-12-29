@@ -182,6 +182,9 @@ export function SignInPage() {
           <p className="signin-note">
             New to your team? Ask your Admin to send an invitation to your work email. Access is
             limited to your role and organisation.
+            <br />
+            <Link to="/privacy-policy">Privacy policy</Link> ·{' '}
+            <Link to="/account-deletion">Delete your account</Link>
           </p>
         </div>
       </div>

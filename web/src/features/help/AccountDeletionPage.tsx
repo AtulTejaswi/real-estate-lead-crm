@@ -24,6 +24,7 @@ export function AccountDeletionPage() {
         log keeps a record without contact details.
       </p>
       <p>
+        <Link to="/privacy-policy">Privacy policy</Link> ·{' '}
         <Link to="/sign-in">Back to sign in</Link>
       </p>
     </section>

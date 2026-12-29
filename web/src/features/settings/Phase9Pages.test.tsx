@@ -247,4 +247,14 @@ describe('Phase 9 pages', () => {
     expect(screen.getByText(/Open Profile/)).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+
+  it('serves the public privacy policy page without a session', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    renderAt('/privacy-policy');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Privacy policy' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/encrypted at rest with AES-256-GCM/)).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

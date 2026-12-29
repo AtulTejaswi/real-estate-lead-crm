@@ -44,17 +44,17 @@ class HealthSmokeTest {
     }
 
     @Test
-    void unknownRouteReturnsProblemDetails404WithoutInternals() throws Exception {
+    void unknownRouteIsDeniedByDefaultWithoutInternals() throws Exception {
         HttpResponse<String> response = get("/api/v1/does-not-exist", null);
-        assertThat(response.statusCode()).isEqualTo(404);
+        // Deny by default: an unknown API path is treated like a protected path for anonymous callers.
+        assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.headers().firstValue("Content-Type"))
                 .hasValueSatisfying(value -> assertThat(value).startsWith("application/problem+json"));
         String body = response.body();
         assertThat(body)
-                .contains("\"code\":\"NOT_FOUND\"")
+                .contains("\"code\":\"UNAUTHENTICATED\"")
                 .contains("\"traceId\":")
-                .contains("\"instance\":\"/api/v1/does-not-exist\"")
-                .contains("\"status\":404")
+                .contains("\"status\":401")
                 .doesNotContain("stackTrace")
                 .doesNotContain("exception");
         assertThat(response.headers().firstValue(TraceIdFilter.HEADER)).isPresent();

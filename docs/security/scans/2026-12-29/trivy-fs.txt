@@ -1,0 +1,40 @@
+2026-12-29T12:29:28Z	INFO	[vulndb] Need to update DB
+2026-12-29T12:29:28Z	INFO	[vulndb] Downloading vulnerability DB...
+2026-12-29T12:29:28Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-29T12:31:03Z	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-29T12:31:03Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-29T12:31:03Z	INFO	[misconfig] Misconfiguration scanning is enabled
+2026-12-29T12:31:03Z	INFO	[checks-client] Need to update the checks bundle
+2026-12-29T12:31:03Z	INFO	[checks-client] Downloading the checks bundle...
+191.25 KiB / 234.57 KiB [------------------------------------------------>__________] 81.53% ? p/s ?234.57 KiB / 234.57 KiB [--------------------------------------------------------->] 100.00% ? p/s ?234.57 KiB / 234.57 KiB [---------------------------------------------] 100.00% 762.77 KiB p/s 500ms2026-12-29T12:31:09Z	INFO	[secret] Secret scanning is enabled
+2026-12-29T12:31:09Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln,misconfig' to disable secret scanning
+2026-12-29T12:31:09Z	INFO	[secret] Please see https://trivy.dev/docs/v0.77/guide/scanner/secret#recommendation for faster secret detection
+2026-12-29T12:38:34Z	INFO	[npm] Run "npm install" to collect the license information of packages	dir="web/node_modules"
+2026-12-29T12:38:34Z	INFO	Suppressing dependencies for development and testing. To display them, try the '--include-dev-deps' flag.
+2026-12-29T12:38:34Z	INFO	Number of language-specific files	num=4
+2026-12-29T12:38:34Z	INFO	[npm] Detecting vulnerabilities...
+2026-12-29T12:38:34Z	INFO	[pom] Detecting vulnerabilities...
+2026-12-29T12:38:34Z	INFO	[pub] Detecting vulnerabilities...
+2026-12-29T12:38:34Z	INFO	Detected config files	num=2
+
+Report Summary
+
+┌──────────────────────────────────────┬────────────┬─────────────────┬─────────┬───────────────────┐
+│                Target                │    Type    │ Vulnerabilities │ Secrets │ Misconfigurations │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ backend/pom.xml                      │    pom     │        0        │    -    │         -         │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ mobile/packages/crm_api/pubspec.lock │    pub     │        0        │    -    │         -         │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ mobile/pubspec.lock                  │    pub     │        0        │    -    │         -         │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ web/package-lock.json                │    npm     │        0        │    -    │         -         │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ backend/Dockerfile                   │ dockerfile │        -        │    -    │         0         │
+├──────────────────────────────────────┼────────────┼─────────────────┼─────────┼───────────────────┤
+│ web/Dockerfile                       │ dockerfile │        -        │    -    │         0         │
+└──────────────────────────────────────┴────────────┴─────────────────┴─────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+

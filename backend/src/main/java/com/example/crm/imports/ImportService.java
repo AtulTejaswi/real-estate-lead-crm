@@ -576,9 +576,11 @@ public class ImportService {
                                 toIndex));
             }
             finishImport(orgId, importId, userId);
+            removeSourceFile(orgId, importId);
         } catch (RuntimeException e) {
             log.warn("Import job {} failed: {}", importId, e.getMessage());
             failImport(orgId, importId, userId, e);
+            removeSourceFile(orgId, importId);
         }
     }
 
@@ -929,6 +931,33 @@ public class ImportService {
                     traceId(),
                     details));
         });
+    }
+
+    /** Removes the uploaded source CSV after the job is finished, so the file is not kept longer than needed. */
+    private void removeSourceFile(UUID orgId, UUID importId) {
+        try {
+            String key = inTx(orgId, () -> {
+                List<String> keys = jdbc.query(
+                        "SELECT storage_key FROM import_job WHERE organization_id = ? AND id = ?"
+                                + " AND status IN ('COMPLETED', 'FAILED', 'CANCELLED') AND source_deleted_at IS NULL",
+                        (rs, rowNum) -> rs.getString(1),
+                        orgId,
+                        importId);
+                return keys.isEmpty() ? null : keys.get(0);
+            });
+            if (key == null) {
+                return;
+            }
+            storage.delete(key);
+            inTx(
+                    orgId,
+                    () -> jdbc.update(
+                            "UPDATE import_job SET source_deleted_at = now() WHERE organization_id = ? AND id = ?",
+                            orgId,
+                            importId));
+        } catch (RuntimeException e) {
+            log.warn("Could not remove the source file of import job {}: {}", importId, e.getMessage());
+        }
     }
 
     private void failImport(UUID orgId, UUID importId, UUID userId, RuntimeException error) {

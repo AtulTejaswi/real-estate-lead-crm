@@ -101,10 +101,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 || (path.startsWith("/api/v1/auth/password/forgot") && "POST".equals(method))
                 || (path.startsWith("/api/v1/auth/password/reset") && "POST".equals(method))
                 || (path.startsWith("/api/v1/auth/invitations/accept") && "POST".equals(method))
-                || (path.startsWith("/api/v1/auth/mfa/verify") && "POST".equals(method))
-                || path.startsWith("/api/v1/swagger")
-                || path.startsWith("/api/v1/v3")
-                || path.startsWith("/webjars")) {
+                || (path.startsWith("/api/v1/auth/mfa/verify") && "POST".equals(method))) {
+
             return true;
         }
         return false;

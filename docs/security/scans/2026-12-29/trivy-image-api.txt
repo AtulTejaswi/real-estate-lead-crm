@@ -1,0 +1,26 @@
+2026-12-29T12:36:17Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-29T12:36:17Z	INFO	[secret] Secret scanning is enabled
+2026-12-29T12:36:17Z	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
+2026-12-29T12:36:17Z	INFO	[secret] Please see https://trivy.dev/docs/v0.77/guide/scanner/secret#recommendation for faster secret detection
+2026-12-29T12:36:28Z	INFO	[javadb] Downloading Java DB...
+2026-12-29T12:36:28Z	INFO	[javadb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-java-db:1"
+2026-12-29T12:42:13Z	INFO	[javadb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-java-db:1"
+2026-12-29T12:42:13Z	INFO	[javadb] Java DB is cached for 3 days. If you want to update the database more frequently, "trivy clean --java-db" command clears the DB cache.
+2026-12-29T12:42:15Z	INFO	Detected OS	family="ubuntu" version="24.04"
+2026-12-29T12:42:15Z	INFO	[ubuntu] Detecting vulnerabilities...	os_version="24.04" pkg_num=108
+2026-12-29T12:42:15Z	INFO	Number of language-specific files	num=1
+2026-12-29T12:42:15Z	INFO	[jar] Detecting vulnerabilities...
+
+Report Summary
+
+┌────────────────────────────────────────┬────────┬─────────────────┬─────────┐
+│                 Target                 │  Type  │ Vulnerabilities │ Secrets │
+├────────────────────────────────────────┼────────┼─────────────────┼─────────┤
+│ crm-scan-api:2026-12-29 (ubuntu 24.04) │ ubuntu │        0        │    -    │
+├────────────────────────────────────────┼────────┼─────────────────┼─────────┤
+│ app/app.jar                            │  jar   │        0        │    -    │
+└────────────────────────────────────────┴────────┴─────────────────┴─────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+

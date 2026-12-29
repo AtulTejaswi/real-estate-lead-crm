@@ -76,7 +76,9 @@ export function HelpPage() {
       <h2>Your data</h2>
       <p>
         You can ask for your account to be deleted. Read{' '}
-        <Link to="/account-deletion">account deletion</Link> for the steps.
+        <Link to="/account-deletion">account deletion</Link> for the steps. Read the{' '}
+        <Link to="/privacy-policy">privacy policy</Link> to see what data is stored and how it is
+        protected.
       </p>
     </section>
   );

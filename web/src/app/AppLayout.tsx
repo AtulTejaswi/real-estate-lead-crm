@@ -55,6 +55,7 @@ const PUBLIC_PATHS = new Set([
   '/mfa',
   '/mfa-enrol',
   '/account-deletion',
+  '/privacy-policy',
 ]);
 
 const ROLE_LABELS: Record<string, string> = {

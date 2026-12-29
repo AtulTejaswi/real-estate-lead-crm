@@ -119,7 +119,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Path | What it is |
 |------|-----------|
-| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 15 migrations) |
+| `backend/` | Server: Spring Boot 4.2.1 API (Java 25, Maven, PostgreSQL, Flyway, 16 migrations) |
 | `web/` | Web dashboard: React 19 + Vite 8 + TypeScript 6 |
 | `mobile/` | Mobile app: Flutter 3.50.4 (Riverpod, go_router, generated API client) |
 | `contracts/` | OpenAPI 3.1 contract (v0.1.0, 80 paths / 110 operations) |
@@ -142,7 +142,7 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 ```
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
-- The API container runs database migrations at start (15 migrations, schema phase 10)
+- The API container runs database migrations at start (16 migrations, schema phase 10)
 - Services: PostgreSQL, SeaweedFS (file storage), ClamAV (virus scan), API, Web (nginx)
 
 ---
@@ -246,7 +246,11 @@ The script starts a fresh, separate Compose stack on port 18080, waits for the v
 - **Row-level security** on 29 tenant tables (PostgreSQL RLS)
 - **Composite foreign keys** stop links between rows of different businesses
 - **Least-privilege database roles**: `crm_app` (running app), `crm_owner` (migrations), `crm_platform` (platform tasks)
-- **File uploads**: Type check by content, virus scan (ClamAV), 20 MB limit, image metadata stripped
+- **File uploads**: Type check by content, virus scan (ClamAV), 20 MB limit, image metadata stripped, encrypted at rest (AES-256-GCM)
+- **Document clean-up**: export files removed after 7 days; import source removed after the job; import errors removed after 30 days
+- **Mobile**: tokens in secure storage, sign-out clears tokens, backups disabled, screenshots blocked, HTTPS only in release
+- **Access logs**: query strings stripped, so signed download signatures are never logged
+- **Privacy page**: public `/privacy-policy` and `/account-deletion` pages for store compliance; see `docs/security/data-storage.md`
 - **Expiring download links**: Signed URLs valid for 15 minutes
 - **Audit trail**: Append-only log; the running app cannot edit it
 - **Privacy erasure**: Deletes matching leads, files and history; the audit log keeps counts without contact details
@@ -332,8 +336,8 @@ Backend environment variables:
 ## 🏷️ Version
 
 - **Current phase**: Phase 10 started (local hardening and code follow-ups done; staging deploy needs a host); Phases 0-9 complete (round-robin assignment, Phase 6 report and Phase 12/13 draft docs also done)
-- **Schema version**: Migration 15, schema_phase `'10'`
-- **Backend tests**: 131 (including the 50,000-row import job)
-- **Web tests**: 44 (13 files)
+- **Schema version**: Migration 16, schema_phase `'10'`
+- **Backend tests**: 138 (including the 50,000-row import job)
+- **Web tests**: 45 (13 files)
 - **Mobile**: Android release build ready (version 1.0.0, app ID `com.realestateleadcrm.app`, signed `.aab`/`.apk` via `mobile/tool/build_android_release.sh`, icons and Play graphics, sign-in gate, token refresh and sign-out); local format, analyze and 30 tests pass; rebuild with the real API URL and real-device checks before upload
 - **E2E journeys**: 10 in the suite (1, 2, 3, 4, 5, 6, 7, 8, 9, 10); all 10 pass on a fresh Compose stack

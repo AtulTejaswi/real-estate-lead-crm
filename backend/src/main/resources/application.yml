@@ -57,6 +57,8 @@ crm:
       quiet-minutes: 60
   files:
     storage-dir: ${STORAGE_DIR:./data/attachments}
+    encryption-key: ${FILES_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    allow-legacy-plaintext: ${FILES_ALLOW_LEGACY_PLAINTEXT:true}
     scanner: ${FILE_SCANNER:clamav}
     clamav:
       host: ${CLAMAV_HOST:localhost}

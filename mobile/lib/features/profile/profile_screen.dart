@@ -1,36 +1,10 @@
-import 'package:crm_mobile/core/api/api_client.dart';
-import 'package:crm_mobile/features/auth/auth_storage.dart';
-import 'package:dio/dio.dart';
+import 'package:crm_mobile/features/auth/sign_out.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
-
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final refreshToken =
-        currentRefreshToken ?? await readStoredToken(refreshTokenKey);
-    try {
-      await ref
-          .read(dioProvider)
-          .post<dynamic>(
-            '/auth/logout',
-            data: {
-              if (refreshToken != null && refreshToken.isNotEmpty)
-                'refreshToken': refreshToken,
-            },
-          );
-    } on DioException {
-      // Sign out locally even when the server cannot be reached.
-    } catch (_) {
-      // Sign out locally even when the server cannot be reached.
-    }
-    await clearSession();
-    if (context.mounted) {
-      context.go('/sign-in');
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,7 +37,11 @@ class ProfileScreen extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.logout),
           title: const Text('Sign out'),
-          onTap: () => _signOut(context, ref),
+          subtitle: const Text('Removes your sign-in tokens from this device.'),
+          onTap: () async {
+            await signOut(ref);
+            if (context.mounted) context.go('/sign-in');
+          },
         ),
       ],
     );

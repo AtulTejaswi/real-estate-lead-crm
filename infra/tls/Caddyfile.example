@@ -20,7 +20,21 @@ staging.example.com {
     }
 
     log {
-        output file /var/log/caddy/crm-access.log
-        format json
+        output file /var/log/caddy/crm-access.log {
+            roll_size 50MiB
+            roll_keep 10
+            roll_keep_for 720h
+        }
+        # Signed attachment and export links carry signature parameters. Never write them to logs.
+        format filter {
+            wrap json
+            fields {
+                request>uri query {
+                    delete signature
+                    delete expires
+                    delete org
+                }
+            }
+        }
     }
 }

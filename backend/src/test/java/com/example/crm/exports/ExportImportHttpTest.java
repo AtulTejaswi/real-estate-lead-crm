@@ -1,9 +1,12 @@
 package com.example.crm.exports;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.crm.file.ObjectStorage;
 import com.example.crm.identity.PasswordHasher;
 import com.example.crm.imports.ImportService;
+import com.example.crm.privacy.RetentionService;
 import com.example.crm.shared.security.JwtService;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -77,6 +80,12 @@ class ExportImportHttpTest {
 
     @Autowired
     ImportService importService;
+
+    @Autowired
+    ObjectStorage objectStorage;
+
+    @Autowired
+    RetentionService retentionService;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -510,6 +519,87 @@ class ExportImportHttpTest {
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    void removesExpiredExportsAndOldImportDocuments() throws Exception {
+        String admin = token(ADMIN_ID, ORG_ID, "ADMIN");
+        assertThat(createLead(admin, "Retention Lead", "note", "9876530099").statusCode())
+                .isEqualTo(201);
+        HttpResponse<String> created = call(
+                "POST",
+                "/api/v1/exports",
+                "{\"resource\":\"LEADS\",\"filters\":{}}",
+                admin,
+                "export-retention-key-001");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(202);
+        String exportId = extractField(created.body(), "id");
+        pollExport(admin, exportId);
+        String exportKey = ownerString("SELECT storage_key FROM export_job WHERE id = '" + exportId + "'");
+        assertThat(exportKey).isNotBlank();
+        assertThat(objectStorage.get(exportKey)).isNotEmpty();
+
+        ownerExecute("UPDATE export_job SET finished_at = now() - interval '8 days' WHERE id = '" + exportId + "'");
+        retentionService.run();
+        assertThat(ownerString("SELECT status FROM export_job WHERE id = '" + exportId + "'"))
+                .isEqualTo("EXPIRED");
+        assertThat(ownerString("SELECT storage_key FROM export_job WHERE id = '" + exportId + "'"))
+                .isNull();
+        assertThatThrownBy(() -> objectStorage.get(exportKey)).isInstanceOf(RuntimeException.class);
+
+        String csv = "name,phone,email\nGood One,9876530088,good@x.test\n,9876530089,bad@x.test\n";
+        HttpResponse<String> uploaded = uploadCsv(admin, csv, "import-retention-key-0001");
+        assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(201);
+        String importId = extractField(uploaded.body(), "id");
+        assertThat(call(
+                                "POST",
+                                "/api/v1/imports/" + importId + "/mapping",
+                                "{\"columnMapping\":{\"name\":\"name\",\"phone\":\"phone\",\"email\":\"email\"}}",
+                                admin,
+                                null)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(call("POST", "/api/v1/imports/" + importId + "/validate", null, admin, null)
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/imports/" + importId + "/commit",
+                                "{\"duplicateStrategy\":\"SKIP\",\"defaultSourceId\":\"" + SOURCE_ID + "\"}",
+                                admin,
+                                "import-retention-commit-01")
+                        .statusCode())
+                .isEqualTo(202);
+        String done = pollImport(admin, importId);
+        String errorFileId = extractField(done, "errorFileAttachmentId");
+        assertThat(errorFileId).isNotBlank();
+
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (System.currentTimeMillis() < deadline
+                && count("SELECT count(*) FROM import_job WHERE id = '" + importId
+                                + "' AND source_deleted_at IS NOT NULL")
+                        == 0) {
+            Thread.sleep(50);
+        }
+        assertThat(count("SELECT count(*) FROM import_job WHERE id = '" + importId
+                        + "' AND source_deleted_at IS NOT NULL"))
+                .isEqualTo(1);
+        String sourceKey = ORG_ID + "/imports/" + importId + "/source.csv";
+        assertThatThrownBy(() -> objectStorage.get(sourceKey)).isInstanceOf(RuntimeException.class);
+
+        String errorKey = ownerString("SELECT storage_key FROM attachment WHERE id = '" + errorFileId + "'");
+        assertThat(errorKey).isNotBlank();
+        assertThat(objectStorage.get(errorKey)).isNotEmpty();
+        ownerExecute("UPDATE import_job SET finished_at = now() - interval '31 days' WHERE id = '" + importId + "'");
+        retentionService.run();
+        assertThat(count("SELECT count(*) FROM attachment WHERE id = '" + errorFileId + "'"))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM import_job WHERE id = '" + importId
+                        + "' AND error_file_attachment_id IS NULL"))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM import_row_error WHERE import_job_id = '" + importId + "'"))
+                .isZero();
+        assertThatThrownBy(() -> objectStorage.get(errorKey)).isInstanceOf(RuntimeException.class);
+    }
+
     private String pollExport(String bearer, String exportId) throws Exception {
         long deadline = System.currentTimeMillis() + 20_000;
         String last = "";
@@ -611,6 +701,17 @@ class ExportImportHttpTest {
                 ResultSet rs = statement.executeQuery(sql)) {
             rs.next();
             return rs.getLong(1);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private String ownerString(String sql) {
+        try (Connection owner = DriverManager.getConnection(postgres.getJdbcUrl(), "crm_owner", OWNER_PASSWORD);
+                Statement statement = owner.createStatement();
+                ResultSet rs = statement.executeQuery(sql)) {
+            rs.next();
+            return rs.getString(1);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

@@ -30,7 +30,7 @@ After this is live, repeat `security-check.sh` against HTTPS and record the head
 - [ ] Linux host with automatic security updates enabled (`unattended-upgrades` / equivalent).
 - [ ] SSH keys only: disable password sign-in, disable root login, allow only the operator key.
 - [ ] Firewall allows only 22 (from known IPs), 80 and 443. Database and storage ports are never public.
-- [ ] Full disk encryption for database, file storage and backups.
+- [ ] Full disk encryption for database, file storage and backups (attachment files also use app-level AES-256-GCM with `FILES_ENCRYPTION_KEY`; keep the key in the host secret store).
 - [ ] Docker daemon not exposed on TCP; Compose run by a non-root deploy user in the `docker` group.
 - [ ] Images pulled by digest or fixed tag, rebuilt and redeployed each release; old images pruned.
 - [ ] Timezone and clock sync enabled (UTC) for logs and the retention job.
@@ -45,9 +45,10 @@ After this is live, repeat `security-check.sh` against HTTPS and record the head
 
 ## 4. Mobile app (needs a device and signing keys)
 
-- [ ] Clear cached data on logout or session revoke.
-- [ ] Hide app content in the app switcher (screen privacy).
-- [ ] Signed release builds, obfuscation, no secrets in the package.
+- [x] Tokens cleared on sign-out (server refresh token revoked, secure storage deleted).
+- [x] Android backup and device transfer disabled; screenshots and recent-apps preview blocked (`FLAG_SECURE`).
+- [x] Release builds never use the debug key; `android/key.properties` is required for signing. Release API URL must be HTTPS.
+- [ ] Signed release builds, obfuscation, no secrets in the package, checked on a real build and device.
 - [ ] TalkBack and VoiceOver check on a real device.
 
 ## 5. Accessibility, performance and penetration test (outside tester or human)

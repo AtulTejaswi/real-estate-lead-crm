@@ -1,16 +1,18 @@
 import 'package:crm_mobile/core/theme/brand_mark.dart';
 import 'package:crm_mobile/core/theme/tokens.dart';
+import 'package:crm_mobile/features/auth/sign_out.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
         leadingWidth: 54,
@@ -27,9 +29,12 @@ class AppShell extends StatelessWidget {
               child: Center(child: _DevBadge()),
             ),
           IconButton(
-            tooltip: 'Sign in',
-            icon: const Icon(Icons.login),
-            onPressed: () => context.go('/sign-in'),
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              await signOut(ref);
+              if (context.mounted) context.go('/sign-in');
+            },
           ),
         ],
       ),

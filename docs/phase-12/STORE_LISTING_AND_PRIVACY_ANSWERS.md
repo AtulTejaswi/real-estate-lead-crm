@@ -1,12 +1,13 @@
 # Store listing and privacy answer drafts (Phase 12)
 
-Status: updated 2026-12-28 for the Android Play Store build. Local release work is done: the
+Status: updated 2026-12-29 for the Android Play Store build. Local release work is done: the
 signed App Bundle builds with application ID `com.realestateleadcrm.app` and label
 `Real Estate CRM` (working default for D2), icons and the feature graphic are generated, and
 the session flow is release-ready. This is still not a submission. It needs the owner's Play
 Console account, final D2 confirmation, device testing, phone screenshots with fictional data,
-a deployed HTTPS API URL in the bundle, and a lawyer's review of the privacy policy and Data
-Processing Agreement.
+a deployed HTTPS API URL in the bundle, and public `/privacy-policy` and `/account-deletion`
+URLs. The owner waived the lawyer review on 2026-12-29; the privacy policy still needs the final
+product name, domain and support email before it is published.
 
 ## 1. Store listing
 
@@ -16,7 +17,7 @@ Processing Agreement.
 - **Category**: Business (Productivity on iOS).
 - **Contact email**: `[support email]`
 - **Website**: `[product domain]`
-- **Privacy policy URL**: `https://[product domain]/privacy` (draft needs lawyer review).
+- **Privacy policy URL**: `https://[product domain]/privacy-policy` (public page exists in the web app: `web/src/features/help/PrivacyPolicyPage.tsx`).
 - **Account deletion URL**: `https://[product domain]/account-deletion` (public page exists
   in the web app).
 
@@ -59,7 +60,9 @@ Do not show real customer names, phone numbers, emails or files in screenshots.
   Change them before the first Play upload if D2 changes; the ID cannot change after upload.
 - Release signing uses `mobile/android/key.properties` and `mobile/android/app/upload-keystore.jks`
   (both ignored by git). The upload key was generated on 28 Dec 2026; back it up offline.
-- Build with `bash mobile/tool/build_android_release.sh https://<api-host>/api/v1`. Outputs:
+  Without `key.properties` the release build fails or stays unsigned; it never uses the debug key.
+- Build with `bash mobile/tool/build_android_release.sh https://<api-host>/api/v1`. The URL must
+  be HTTPS; release builds refuse a non-HTTPS URL. Outputs:
   `mobile/build/app/outputs/bundle/release/app-release.aab` and
   `mobile/build/app/outputs/flutter-apk/app-release.apk`. Steps are in
   `docs/runbooks/android-play-release.md`.
@@ -67,6 +70,9 @@ Do not show real customer names, phone numbers, emails or files in screenshots.
   `docs/phase-12/store-assets/play-feature-graphic-1024x500.png` (1024x500).
 - Android target API 36 and minimum API 24. Check 16 KB page size on the first device build.
   iOS builds need Xcode 26+ / iOS 27 SDK from April 2027 (not started).
+- Before upload, check: release manifest has `allowBackup=false`, `usesCleartextTraffic=false`,
+  data extraction rules and `FLAG_SECURE` hides the app-switcher preview; debug logs show no
+  tokens or lead data.
 
 ## 2. Google Play Data Safety answers (from actual behaviour)
 
@@ -81,7 +87,7 @@ Review these against the final build and update if a feature changes.
 | Is data shared with third parties? | No advertising or analytics SDKs. Hosting, storage and backup sub-processors only when the customer configures them | `docs/privacy/data-inventory.md` section 4 |
 | Is data used for tracking? | **No** | No third-party analytics or crash SDK in `pubspec.yaml` / `package.json` |
 | Is the app directed at children? | **No** | Real-estate staff product |
-| Security practices | Data encrypted in transit; account deletion path; staff access controlled by roles and two-factor authentication for Admins | `docs/security/security-checklist.md` |
+| Security practices | Data encrypted in transit and files encrypted at rest; account deletion path; staff access controlled by roles and two-factor authentication for Admins; mobile tokens in secure storage, backups disabled, screenshots blocked | `docs/security/security-checklist.md`, `docs/security/data-storage.md` |
 
 Notes:
 - Budget figures are lead preference data, not payment or financial-account data. Answer
@@ -147,5 +153,7 @@ Version 1.0.0 — [Product name]
   deploy the backend that the Play reviewer will sign in to.
 - Real-device test of the signed APK and the Play internal-testing build.
 - Phone screenshots with fictional data.
-- Lawyer-reviewed privacy policy, DPA and sub-processor list; public privacy policy URL.
-- Confirmation that the public `/account-deletion` URL is on the production domain.
+- DPA and sub-processor list for the chosen host (owner waived lawyer review on 2026-12-29).
+- Confirmation that the public `/privacy-policy` and `/account-deletion` URLs are on the
+  production domain over HTTPS.
+- Play Console Data Safety form submitted from the answers in section 2, with the real support email.

@@ -9,6 +9,8 @@ Status: written 26 Dec 2026 for Phase 10/11. These steps need a real Linux host,
 - [ ] DNS `A`/`AAAA` record for the staging host points to the server.
 - [ ] Ports 80 and 443 open in the firewall; SSH (22) open only from the operator IP.
 - [ ] A place to keep secrets (hosting secret store or an encrypted file outside Git).
+- [ ] Full disk encryption on the host (LUKS or provider-encrypted disk) for the database volume.
+- [ ] A backup passphrase and an encrypted offsite backup location (never the same disk).
 
 ## 2. Host preparation (one time)
 
@@ -41,6 +43,10 @@ STORAGE_SECRET_KEY=<random>
 AUTH_JWT_SECRET=<random>
 FILES_SIGNING_KEY=<random>
 
+# Attachment encryption at rest: 32 random bytes, base64 (openssl rand -base64 32)
+FILES_ENCRYPTION_KEY=<base64 32 bytes>
+FILES_ALLOW_LEGACY_PLAINTEXT=false
+
 # MFA secret key: 32 random bytes, base64 (openssl rand -base64 32)
 MFA_ENCRYPTION_KEY=<base64 32 bytes>
 MFA_ENCRYPTION_KEY_VERSION=1
@@ -53,7 +59,7 @@ APP_SUPPORT_CONTACT=support@example.com
 WEB_PORT=8080
 ```
 
-Check that `.env.staging` is ignored by Git and readable only by the deploy user (`chmod 600 .env.staging`).
+Check that `.env.staging` is ignored by Git and readable only by the deploy user (`chmod 600 .env.staging`). The API refuses to start with the local example secrets in the `prod` profile. Keep `FILES_ENCRYPTION_KEY` and the backup passphrase in the host secret store: without the key the encrypted attachment files cannot be read.
 
 ## 4. Start the stack
 

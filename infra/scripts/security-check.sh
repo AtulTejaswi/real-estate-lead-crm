@@ -32,13 +32,29 @@ fi
 
 # 1. Security headers at the web edge (S-04).
 headers="$(curl -sS -D - -o /dev/null -m 5 "$BASE/" 2>/dev/null || true)"
-for h in "x-content-type-options: nosniff" "x-frame-options: deny" "referrer-policy: no-referrer" "permissions-policy:" "content-security-policy:"; do
+for h in "x-content-type-options: nosniff" "x-frame-options: deny" "referrer-policy: no-referrer" "permissions-policy:" "content-security-policy:" "cross-origin-opener-policy: same-origin" "cross-origin-embedder-policy: require-corp" "cross-origin-resource-policy: same-origin" "x-permitted-cross-domain-policies: none"; do
   if printf '%s' "$headers" | tr -d '\r' | grep -qi "^$h"; then
     pass "header ${h%%:*}" "present"
   else
     fail "header ${h%%:*}" "missing on $BASE/"
   fi
 done
+
+# 1b. Static assets keep the same security headers (ZAP baseline findings 10021, 10063, 90004).
+asset_path="$(curl -sS -m 5 "$BASE/" 2>/dev/null | grep -oE '/assets/[A-Za-z0-9._-]+\.js' | head -1 || true)"
+if [ -n "$asset_path" ]; then
+  asset_headers="$(curl -sS -D - -o /dev/null -m 5 "$BASE$asset_path" 2>/dev/null || true)"
+  if printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^x-content-type-options: nosniff' \
+     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^permissions-policy:' \
+     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^cross-origin-embedder-policy: require-corp' \
+     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^cross-origin-resource-policy: same-origin'; then
+    pass "asset headers" "$asset_path has nosniff, permissions-policy, COEP and CORP"
+  else
+    fail "asset headers" "$asset_path is missing a security header"
+  fi
+else
+  warn "asset headers" "no /assets/*.js link found on $BASE/"
+fi
 
 # 2. Actuator is not reachable through the edge (S-04/S-09).
 code="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$BASE/actuator/health" 2>/dev/null || echo 000)"

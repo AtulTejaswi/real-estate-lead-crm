@@ -88,6 +88,11 @@ Dio createDio({
   String baseUrl = defaultApiBaseUrl,
   HttpClientAdapter? adapter,
 }) {
+  if (kReleaseMode && !baseUrl.startsWith('https://')) {
+    throw StateError(
+      'API_BASE_URL must start with https:// in release builds.',
+    );
+  }
   final dio = Dio(
     BaseOptions(
       baseUrl: baseUrl,

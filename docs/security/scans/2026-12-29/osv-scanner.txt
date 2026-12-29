@@ -1,0 +1,10 @@
+Scanning dir .
+Starting filesystem walk for root: /
+Scanned /repo/backend/pom.xml file and found 18 packages
+Scanned /repo/mobile/pubspec.lock file and found 101 packages
+Scanned /repo/web/package-lock.json file and found 342 packages
+End status: 496 dirs visited, 3508 inodes visited, 3 Extract calls, 2.691951841s elapsed, 4.306150861s wall time
+Filtered 14 local/unscannable package/s from the scan.
+Warning: enricher transitivedependency/pomxml may be risky when run on untrusted artifacts. Please ensure you trust the source code and artifacts.
+
+No issues found

@@ -33,7 +33,9 @@ public class JwtService {
         this.encoder = NimbusJwtEncoder.withSecretKey(secretKey).build();
         NimbusJwtDecoder jwtDecoder =
                 NimbusJwtDecoder.withSecretKey(secretKey).macAlgorithm(alg).build();
-        jwtDecoder.setJwtValidator(new JwtTimestampValidator(java.time.Duration.ofSeconds(60)));
+        jwtDecoder.setJwtValidator(new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+                new JwtTimestampValidator(java.time.Duration.ofSeconds(60)),
+                new org.springframework.security.oauth2.jwt.JwtIssuerValidator("crm-api")));
         this.decoder = jwtDecoder;
     }
 

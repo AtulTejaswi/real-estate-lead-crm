@@ -21,6 +21,7 @@ import { ReportsPage } from '../features/reports/ReportsPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { HelpPage } from '../features/help/HelpPage';
 import { AccountDeletionPage } from '../features/help/AccountDeletionPage';
+import { PrivacyPolicyPage } from '../features/help/PrivacyPolicyPage';
 import { AppLayout } from './AppLayout';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
       { path: 'settings', element: <SettingsPage /> },
       { path: 'help', element: <HelpPage /> },
       { path: 'account-deletion', element: <AccountDeletionPage /> },
+      { path: 'privacy-policy', element: <PrivacyPolicyPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

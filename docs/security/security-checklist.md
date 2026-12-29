@@ -11,14 +11,14 @@ ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 
 | S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0); updated for Phase 2 S7 (section 7) |
 | S-02 | Server-side validation; parameterised queries only | 2-3 | Bean validation + unit tests; sort/filter allow-list; SAST | Open |
 | S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Phase 2: matrix, isolation and route-coverage tests pass for 23 implemented routes; 3 planned session routes pending (section 7) |
-| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2, 10 | Nginx config tests, ZAP baseline, header test | Partial (Phase 10): local edge headers and CSP verified by `security-check.sh`; TLS and HSTS need staging (`docs/runbooks/server-hardening.md`) |
+| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2, 10 | Nginx config tests, ZAP baseline, header test | Partial (Phase 10): local edge headers and CSP verified by `security-check.sh`; 29 Dec 2026 ZAP baseline and fixes recorded in section 10 (COEP and asset headers added). TLS and HSTS need staging (`docs/runbooks/server-hardening.md`) |
 | S-05 | Rate and request-size limits at Nginx and application | 2, 10 | Nginx config, app throttling tests, k6 | Phase 2: Nginx limits and throttling tests done; Phase 10: local `security-check.sh --rate-limit` probe returns 429; bounded k6 script added, run on staging pending (section 7) |
 | S-06 | Secrets outside Git; secret scanning; key rotation documented | 1, 10 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Partial (Phase 10): env files ignored and placeholders checked by `security-check.sh`, rotation runbook added (`docs/runbooks/key-rotation.md`); production secrets and rotation are human steps |
 | S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Local part done (Phase 10): `backup.sh` (optional AES-256) and `restore-drill.sh` pass plain and encrypted; production disk encryption and offsite copies pending (`docs/runbooks/backup-and-restore.md`) |
 | S-08 | Logs exclude passwords, tokens and contact details | 2, 10 | Log redaction allow-list + log-scan test | Local scan done (Phase 10): API logs have no tokens, password fields or emails (`security-check.sh`, `monitor.sh`); staging log shipping pending |
 | S-09 | Containers run non-root, pinned images; DB and storage not public | 1, 10 | Dockerfile review, Trivy, Compose network review | Local evidence (Phase 10): api uid 10001, web uid 101, only web port published on loopback, Compose images pinned (`security-check.sh`); CI `release` job scans the built images on the release tag (not run yet, no tag) and host network checks are pending |
 | S-10 | Server hardening: SSH keys only, firewall, automatic updates | 1, 10 | Provisioning script + server checklist | Checklist written (`docs/runbooks/server-hardening.md`); needs a real server (human) |
-| S-11 | Dependency, container and licence scans; SBOM per release | 1, 10 | CI gates (OSV-Scanner, Trivy, licence check, CycloneDX SBOM) | CI gates exist (`docs/runbooks/ci-and-branch-protection.md`); the `release` job on `v*` tags builds the api and web images, scans them with Trivy and uploads image SBOMs (`release-sbom-<tag>`), and `security` runs on tags too. Job is ready but has not run on a tag yet |
+| S-11 | Dependency, container and licence scans; SBOM per release | 1, 10 | CI gates (OSV-Scanner, Trivy, licence check, CycloneDX SBOM) | CI gates exist (`docs/runbooks/ci-and-branch-protection.md`); the `release` job on `v*` tags builds the api and web images, scans them with Trivy and uploads image SBOMs (`release-sbom-<tag>`), and `security` runs on tags too. Local scans on 29 Dec 2026: OSV and Trivy clean (section 10). Job is ready but has not run on a tag yet |
 | S-12 | Signed mobile releases, obfuscation, no secrets in apps | 1, 12 | CI signing config, artifact scan, review | Partial (28 Dec 2026): release signing from ignored `key.properties`, obfuscated signed `.aab`/`.apk` via `mobile/tool/build_android_release.sh`, HTTPS-only network config, no secrets in app source; artifact scan, keystore backup and real-device install still open |
 | S-13 | Mobile: clear cached data on logout/revocation; screen privacy in app switcher | 2-5 | Widget/e2e tests + device check | Partial (28 Dec 2026): sign-out calls `/auth/logout` and clears tokens; rejected refresh clears the session and returns to sign-in (`session_test.dart`); app-switcher privacy and revoked-token device checks still open |
 | S-14 | Independent penetration test before first paying customer | 10 | External report + retest | Open |
@@ -119,3 +119,33 @@ Working-status update, not a compliance claim. Full report and the human/outside
 | Server hardening | `docs/runbooks/server-hardening.md` | Checklist ready; real server provisioning pending (human) |
 | Penetration test, accessibility audit | Not started | Outside tester / human |
 | Local load and soak | `infra/scripts/run-load-soak.sh` on fresh isolated stack, 28 Dec 2026: PASSED, 0 errors (load 10 workers/20 s, p95 reads 39.7 ms, writes 49.9 ms; soak 5 workers/60 s, p95 reads 21.8 ms, writes 30.2 ms); `docs/phase-11/LOAD_SOAK_REPORT.md` | Local small check done; staging load/soak with 200,000 leads and 24 to 72 hour soak pending (human) |
+
+## 9. Pre-release security pass (29 December 2026)
+
+Working-status update after the owner asked for maximum data protection before Play Store launch. Automated tests and config checks are listed; device and real-host items remain open.
+
+| Control | Change and evidence | Status |
+|---|---|---|
+| Deny by default | `SecurityConfig` now ends with `.anyRequest().denyAll()` (public, signed-link and error dispatches are explicit); removed unused Swagger/webjars bypass in `JwtAuthenticationFilter`. `AuthorizationMatrixTest` (5 tests) passed | Verified |
+| Token validation | `JwtService` validates issuer `crm-api` as well as expiry and HS256 allow-list | Verified by tests |
+| Production secrets | New `ProductionSecurityGuard` (`prod` profile only) refuses to start with local/default JWT, signing, MFA or file keys, a non-HTTPS `WEB_BASE_URL` or a stub scanner. `ProductionSecurityGuardTest` 2 tests passed | Verified |
+| Attachment data at rest | `FileSystemObjectStorage` encrypts every new object with AES-256-GCM and a random nonce (`FILES_ENCRYPTION_KEY`); legacy plaintext reads are off in staging (`FILES_ALLOW_LEGACY_PLAINTEXT=false`). `FileSystemObjectStorageTest` 3 tests and `ExportImportHttpTest` passed | Verified |
+| Document retention | Migration V16; export CSV files deleted and job set `EXPIRED` after 7 days; import source CSV deleted right after success/failure; import error file and row errors deleted after 30 days (`RetentionService`, `ImportService`). `ExportImportHttpTest` 5 tests including cleanup passed; `FlywayMigrationTest` (16 migrations) and `PrivacySettingsHttpTest` (4 tests) passed | Verified |
+| Access logs | Nginx configs use `crm_safe` log format with `$uri` only (no query); Caddy example deletes `signature`, `expires`, `org` from `request>uri`. Added COOP, CORP and `X-Permitted-Cross-Domain-Policies` headers. `nginx -t` passed for all four configs | Verified; host Caddy check pending |
+| Mobile data protection | Sign-out revokes the refresh token and deletes both tokens from secure storage (top bar and Profile); release builds reject non-HTTPS `API_BASE_URL`; Android backup/device transfer disabled, `FLAG_SECURE` set, network security config allows cleartext only in debug; release signing uses `android/key.properties` and never the debug key. Files changed; Flutter/Android SDK is not installed on this PC, so these changes are not compiled or device-tested | Code only; needs build and device check |
+| Store privacy pages | Public `/privacy-policy` page added and linked from sign-in, Help and account deletion; route test passes (web suite 45 tests); `docs/security/data-storage.md` records where each data type lives | Verified |
+| Remaining external items | Independent penetration test, real-device checks with signed builds, Play Console Data Safety submission, TLS/HSTS on a real host, offsite encrypted backups and disk encryption on the server | Open (owner/host) |
+
+## 10. Local automated security scans (29 December 2026)
+
+Working-status update, not a compliance claim. Full report and raw outputs: `docs/security/scans/2026-12-29/REPORT.md`.
+
+| Scan | Result | Follow-up |
+|---|---|---|
+| OSV-Scanner 2.8.1 on all lockfiles | No issues found (backend `pom.xml`, mobile `pubspec.lock`, web `package-lock.json`) | None |
+| Trivy 0.77.0 filesystem (vuln, secret, misconfig; CRITICAL/HIGH gate) | 0 findings; exit 0 | None |
+| Trivy 0.77.0 images api and web (vuln, secret; CRITICAL/HIGH gate) | 0 findings (api: Ubuntu 24.04 + `app.jar`; web: Alpine 3.24.2); exit 0 | Rerun on release tags in CI |
+| OWASP ZAP 2.17.1 baseline on a fresh stack | Before fix: 0 FAIL, 6 WARN, 62 PASS. After fix: 0 FAIL, 3 WARN (all informational), 65 PASS | Fixed missing headers in `/assets/` (nginx header inheritance) and added COEP `require-corp` in all four edge configs; SPA shell now `no-cache`; remaining informational alerts accepted (cached public static files, modern SPA, React Router URL in bundled comment) |
+| `security-check.sh` on the fresh stack | 24 PASS, 0 FAIL, 2 warnings (rate-limit probe skipped; TLS/HSTS needs staging) | Run `--rate-limit` and staging TLS checks on the host |
+
+Not covered: authenticated ZAP or API fuzzing, TLS/HSTS on a real host, mobile build artifacts (No Flutter/Android SDK on this PC), and lower-severity Trivy findings (gate is CRITICAL/HIGH).
