@@ -11,7 +11,7 @@ ASVS chapter numbers below follow the ASVS 5.0 structure as understood at Phase 
 | S-01 | Threat model (STRIDE) before code, updated each phase | 0 | `docs/security/threat-model.md`; review note each phase | Draft done (Phase 0); updated for Phase 2 S7 (section 7) |
 | S-02 | Server-side validation; parameterised queries only | 2-3 | Bean validation + unit tests; sort/filter allow-list; SAST | Open |
 | S-03 | Object-level and tenant checks on every endpoint | 2+ | Authorisation matrix test, tenant isolation suite, route coverage CI check | Phase 2: matrix, isolation and route-coverage tests pass for 23 implemented routes; 3 planned session routes pending (section 7) |
-| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2, 10 | Nginx config tests, ZAP baseline, header test | Partial (Phase 10): local edge headers and CSP verified by `security-check.sh`; 29 Dec 2026 ZAP baseline and fixes recorded in section 10 (COEP and asset headers added). TLS and HSTS need staging (`docs/runbooks/server-hardening.md`) |
+| S-04 | TLS only, HSTS, CSP, strict CORS, secure headers | 1-2, 10 | Nginx config tests, ZAP baseline, header test | Partial (Phase 10): local edge headers and CSP verified by `security-check.sh`; 29 Dec 2026 ZAP baseline and fixes recorded in section 10 (COEP added; asset headers inherit the server headers). TLS and HSTS need staging (`docs/runbooks/server-hardening.md`) |
 | S-05 | Rate and request-size limits at Nginx and application | 2, 10 | Nginx config, app throttling tests, k6 | Phase 2: Nginx limits and throttling tests done; Phase 10: local `security-check.sh --rate-limit` probe returns 429; bounded k6 script added, run on staging pending (section 7) |
 | S-06 | Secrets outside Git; secret scanning; key rotation documented | 1, 10 | gitleaks CI gate (planted-secret test), `.env.example`, rotation runbook (Phase 10) | Partial (Phase 10): env files ignored and placeholders checked by `security-check.sh`, rotation runbook added (`docs/runbooks/key-rotation.md`); production secrets and rotation are human steps |
 | S-07 | Encrypted disks and backups | 1, 10 | Compose/backup config, restore drill | Local part done (Phase 10): `backup.sh` (optional AES-256) and `restore-drill.sh` pass plain and encrypted; production disk encryption and offsite copies pending (`docs/runbooks/backup-and-restore.md`) |
@@ -131,7 +131,7 @@ Working-status update after the owner asked for maximum data protection before P
 | Production secrets | New `ProductionSecurityGuard` (`prod` profile only) refuses to start with local/default JWT, signing, MFA or file keys, a non-HTTPS `WEB_BASE_URL` or a stub scanner. `ProductionSecurityGuardTest` 2 tests passed | Verified |
 | Attachment data at rest | `FileSystemObjectStorage` encrypts every new object with AES-256-GCM and a random nonce (`FILES_ENCRYPTION_KEY`); legacy plaintext reads are off in staging (`FILES_ALLOW_LEGACY_PLAINTEXT=false`). `FileSystemObjectStorageTest` 3 tests and `ExportImportHttpTest` passed | Verified |
 | Document retention | Migration V16; export CSV files deleted and job set `EXPIRED` after 7 days; import source CSV deleted right after success/failure; import error file and row errors deleted after 30 days (`RetentionService`, `ImportService`). `ExportImportHttpTest` 5 tests including cleanup passed; `FlywayMigrationTest` (16 migrations) and `PrivacySettingsHttpTest` (4 tests) passed | Verified |
-| Access logs | Nginx configs use `crm_safe` log format with `$uri` only (no query); Caddy example deletes `signature`, `expires`, `org` from `request>uri`. Added COOP, CORP and `X-Permitted-Cross-Domain-Policies` headers. `nginx -t` passed for all four configs | Verified; host Caddy check pending |
+| Access logs | Nginx configs use `crm_safe` log format with `$uri` only (no query); Caddy example deletes `signature`, `expires`, `org` from `request>uri`. Added COOP, CORP, COEP and `X-Permitted-Cross-Domain-Policies` headers. `nginx -t` passed for all four configs | Verified; host Caddy check pending |
 | Mobile data protection | Sign-out revokes the refresh token and deletes both tokens from secure storage (top bar and Profile); release builds reject non-HTTPS `API_BASE_URL`; Android backup/device transfer disabled, `FLAG_SECURE` set, network security config allows cleartext only in debug; release signing uses `android/key.properties` and never the debug key. Files changed; Flutter/Android SDK is not installed on this PC, so these changes are not compiled or device-tested | Code only; needs build and device check |
 | Store privacy pages | Public `/privacy-policy` page added and linked from sign-in, Help and account deletion; route test passes (web suite 45 tests); `docs/security/data-storage.md` records where each data type lives | Verified |
 | Remaining external items | Independent penetration test, real-device checks with signed builds, Play Console Data Safety submission, TLS/HSTS on a real host, offsite encrypted backups and disk encryption on the server | Open (owner/host) |
@@ -145,7 +145,34 @@ Working-status update, not a compliance claim. Full report and raw outputs: `doc
 | OSV-Scanner 2.8.1 on all lockfiles | No issues found (backend `pom.xml`, mobile `pubspec.lock`, web `package-lock.json`) | None |
 | Trivy 0.77.0 filesystem (vuln, secret, misconfig; CRITICAL/HIGH gate) | 0 findings; exit 0 | None |
 | Trivy 0.77.0 images api and web (vuln, secret; CRITICAL/HIGH gate) | 0 findings (api: Ubuntu 24.04 + `app.jar`; web: Alpine 3.24.2); exit 0 | Rerun on release tags in CI |
-| OWASP ZAP 2.17.1 baseline on a fresh stack | Before fix: 0 FAIL, 6 WARN, 62 PASS. After fix: 0 FAIL, 3 WARN (all informational), 65 PASS | Fixed missing headers in `/assets/` (nginx header inheritance) and added COEP `require-corp` in all four edge configs; SPA shell now `no-cache`; remaining informational alerts accepted (cached public static files, modern SPA, React Router URL in bundled comment) |
-| `security-check.sh` on the fresh stack | 24 PASS, 0 FAIL, 2 warnings (rate-limit probe skipped; TLS/HSTS needs staging) | Run `--rate-limit` and staging TLS checks on the host |
+| OWASP ZAP 2.17.1 baseline on a fresh stack | Before fix: 0 FAIL, 6 WARN, 62 PASS. After fix: 0 FAIL, 3 WARN (all informational), 65 PASS | Fixed missing headers on `/assets/` by removing the location-level `add_header` so server headers inherit; added COEP `require-corp` in all four edge configs; SPA shell now `no-cache`; remaining informational alerts accepted (cached public static files, modern SPA, React Router URL in bundled comment) |
+| `security-check.sh` on the fresh stack | 24 PASS, 0 FAIL, 2 warnings (rate-limit probe skipped; TLS/HSTS needs staging); follow-up run with `--rate-limit` on fresh `crm-scan-rl` stack: 25 PASS, 0 FAIL, 1 warning (TLS/HSTS needs staging), login throttling returned 429 (`security-check-rate-limit.txt`) | Staging TLS/HSTS checks on the host |
 
-Not covered: authenticated ZAP or API fuzzing, TLS/HSTS on a real host, mobile build artifacts (No Flutter/Android SDK on this PC), and lower-severity Trivy findings (gate is CRITICAL/HIGH).
+Not covered: authenticated ZAP or API fuzzing, TLS/HSTS on a real host, mobile build artifacts (no Flutter/Android SDK on this PC), and lower-severity Trivy findings (gate is CRITICAL/HIGH).
+
+## 11. CRM security parity (2026-12-29)
+
+The benchmark review in `docs/security/crm-security-parity.md` compares the app
+with Salesforce, HubSpot, Zoho CRM, Pipedrive and Dynamics 365 controls.
+
+Changes from that review:
+
+- Server-side idle session expiry: `AuthService.refreshToken` rejects and
+  revokes a refresh session when `last_used_at` is older than
+  `crm.auth.refresh-idle-timeout-minutes` (default 15; env
+  `AUTH_REFRESH_IDLE_TIMEOUT_MINUTES`; 0 disables). Access tokens still expire
+  after 10 minutes.
+- Web Security page (`/security`): active session list with device, user agent,
+  IP, last used and expiry time; revoke another device; sign out all devices.
+- Web idle lock: `AppLayout` signs out after 15 minutes without activity.
+- Mobile Devices and sessions screen (`/sessions`): same list, revoke one
+  device and sign out all devices.
+- Mobile background lock: `CrmApp` clears the session when the app resumes
+  after 15 minutes in the background.
+- Tests: backend `SecurityS6HttpTest.idleRefreshSessionExpiresAndCannotRefresh`;
+  web `SecurityPage.test.tsx` and idle test in `App.test.tsx`; mobile
+  `session_test.dart` idle helper test and `sessions_screen_test.dart`.
+
+Still open: SSO/SAML, IP allowlist, enforced MFA for all users, login history
+and new-device alerts, step-up approval for exports, biometric mobile app lock,
+and real-host TLS/HSTS and external penetration test.

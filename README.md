@@ -248,7 +248,9 @@ The script starts a fresh, separate Compose stack on port 18080, waits for the v
 - **Least-privilege database roles**: `crm_app` (running app), `crm_owner` (migrations), `crm_platform` (platform tasks)
 - **File uploads**: Type check by content, virus scan (ClamAV), 20 MB limit, image metadata stripped, encrypted at rest (AES-256-GCM)
 - **Document clean-up**: export files removed after 7 days; import source removed after the job; import errors removed after 30 days
+- **Sessions**: refresh sessions end after 15 minutes idle; web and mobile sign out after 15 minutes of inactivity; Security page (web) and Devices and sessions screen (mobile) list active devices, revoke one device, or sign out all devices
 - **Mobile**: tokens in secure storage, sign-out clears tokens, backups disabled, screenshots blocked, HTTPS only in release
+- **CRM security parity review**: `docs/security/crm-security-parity.md`
 - **Access logs**: query strings stripped, so signed download signatures are never logged
 - **Privacy page**: public `/privacy-policy` and `/account-deletion` pages for store compliance; see `docs/security/data-storage.md`
 - **Expiring download links**: Signed URLs valid for 15 minutes

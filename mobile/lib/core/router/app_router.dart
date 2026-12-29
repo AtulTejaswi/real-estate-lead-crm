@@ -13,6 +13,7 @@ import 'package:crm_mobile/features/leads/leads_screen.dart';
 import 'package:crm_mobile/features/leads/merge_leads_screen.dart';
 import 'package:crm_mobile/features/profile/change_password_screen.dart';
 import 'package:crm_mobile/features/profile/profile_screen.dart';
+import 'package:crm_mobile/features/profile/sessions_screen.dart';
 import 'package:crm_mobile/features/properties/properties_screen.dart';
 import 'package:crm_mobile/features/properties/property_detail_screen.dart';
 import 'package:crm_mobile/features/properties/property_form_screen.dart';
@@ -65,6 +66,10 @@ GoRouter createAppRouter({String initialLocation = '/home'}) {
       GoRoute(
         path: '/change-password',
         builder: (context, state) => const ChangePasswordScreen(),
+      ),
+      GoRoute(
+        path: '/sessions',
+        builder: (context, state) => const SessionsScreen(),
       ),
       GoRoute(path: '/help', builder: (context, state) => const HelpScreen()),
       GoRoute(

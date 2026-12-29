@@ -10,6 +10,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       AUTH_COOKIE_SECURE: "true"
+      AUTH_REFRESH_IDLE_TIMEOUT_MINUTES: ${AUTH_REFRESH_IDLE_TIMEOUT_MINUTES:-15}
       WEB_BASE_URL: ${STAGING_BASE_URL:?Set STAGING_BASE_URL=https://crm.example.com in .env.staging}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.staging (openssl rand -base64 48)}
       FILES_SIGNING_KEY: ${FILES_SIGNING_KEY:?Set FILES_SIGNING_KEY in .env.staging (openssl rand -base64 48)}

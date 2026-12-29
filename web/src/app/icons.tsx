@@ -121,6 +121,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M13.7 21a2 2 0 0 1-3.4 0" />
     </>
   ),
+  lock: (
+    <>
+      <rect x="4" y="10" width="16" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </>
+  ),
   logout: (
     <>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

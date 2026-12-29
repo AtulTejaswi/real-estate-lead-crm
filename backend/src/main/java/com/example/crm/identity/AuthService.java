@@ -29,6 +29,7 @@ public class AuthService implements UserContextReloader {
     private final EmailSender emailSender;
     private final String webBaseUrl;
     private final long resetLinkTtlMinutes;
+    private final long refreshIdleTimeoutMinutes;
     private final MfaService mfaService;
     private final AuthThrottleService authThrottleService;
     private final AuditEventWriter auditEventWriter;
@@ -47,7 +48,8 @@ public class AuthService implements UserContextReloader {
             AuthThrottleService authThrottleService,
             AuditEventWriter auditEventWriter,
             @Value("${crm.auth.web-base-url:http://localhost:5173}") String webBaseUrl,
-            @Value("${crm.auth.reset-link-ttl-minutes:60}") long resetLinkTtlMinutes) {
+            @Value("${crm.auth.reset-link-ttl-minutes:60}") long resetLinkTtlMinutes,
+            @Value("${crm.auth.refresh-idle-timeout-minutes:15}") long refreshIdleTimeoutMinutes) {
         this.jdbc = jdbc;
         this.passwordHasher = passwordHasher;
         this.jwtService = jwtService;
@@ -59,6 +61,7 @@ public class AuthService implements UserContextReloader {
         this.auditEventWriter = auditEventWriter;
         this.webBaseUrl = webBaseUrl;
         this.resetLinkTtlMinutes = resetLinkTtlMinutes;
+        this.refreshIdleTimeoutMinutes = refreshIdleTimeoutMinutes;
     }
 
     public sealed interface LoginResult permits LoginResult.MfaRequired, LoginResult.TokenIssued {
@@ -249,6 +252,17 @@ public class AuthService implements UserContextReloader {
         }
 
         if (session.getExpiresAt().isBefore(Instant.now())) {
+            return null;
+        }
+
+        Instant lastUsedAt = session.getLastUsedAt() != null ? session.getLastUsedAt() : session.getCreatedAt();
+        if (refreshIdleTimeoutMinutes > 0
+                && lastUsedAt != null
+                && lastUsedAt
+                        .plus(refreshIdleTimeoutMinutes, ChronoUnit.MINUTES)
+                        .isBefore(Instant.now())) {
+            // Idle timeout: end the session so it cannot be refreshed later.
+            refreshSessionRepository.revoke(session.getId());
             return null;
         }
 

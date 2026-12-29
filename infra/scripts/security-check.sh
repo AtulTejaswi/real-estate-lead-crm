@@ -40,17 +40,18 @@ for h in "x-content-type-options: nosniff" "x-frame-options: deny" "referrer-pol
   fi
 done
 
-# 1b. Static assets keep the same security headers (ZAP baseline findings 10021, 10063, 90004).
+# 1b. Static assets keep the server security headers (ZAP findings 10021, 10063, 90004).
 asset_path="$(curl -sS -m 5 "$BASE/" 2>/dev/null | grep -oE '/assets/[A-Za-z0-9._-]+\.js' | head -1 || true)"
 if [ -n "$asset_path" ]; then
-  asset_headers="$(curl -sS -D - -o /dev/null -m 5 "$BASE$asset_path" 2>/dev/null || true)"
-  if printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^x-content-type-options: nosniff' \
-     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^permissions-policy:' \
-     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^cross-origin-embedder-policy: require-corp' \
-     && printf '%s' "$asset_headers" | tr -d '\r' | grep -qi '^cross-origin-resource-policy: same-origin'; then
-    pass "asset headers" "$asset_path has nosniff, permissions-policy, COEP and CORP"
+  asset_headers="$(curl -sS -D - -o /dev/null -m 5 "$BASE$asset_path" 2>/dev/null | tr -d '\r' || true)"
+  missing=""
+  for h in "x-content-type-options: nosniff" "permissions-policy:" "cross-origin-embedder-policy: require-corp" "cross-origin-resource-policy: same-origin"; do
+    printf '%s' "$asset_headers" | grep -qi "^$h" || missing="$missing ${h%%:*}"
+  done
+  if [ -z "$missing" ]; then
+    pass "asset headers" "$asset_path keeps the security headers"
   else
-    fail "asset headers" "$asset_path is missing a security header"
+    fail "asset headers" "$asset_path is missing:$missing"
   fi
 else
   warn "asset headers" "no /assets/*.js link found on $BASE/"

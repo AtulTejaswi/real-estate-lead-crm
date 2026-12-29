@@ -279,6 +279,72 @@ export async function changePassword(
   return { ok: response.ok, status: response.status };
 }
 
+export interface SessionInfo {
+  id: string;
+  deviceName: string | null;
+  userAgent: string | null;
+  ip: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+  current: boolean;
+}
+
+export const IDLE_TIMEOUT_MINUTES = 15;
+export const IDLE_TIMEOUT_MS = IDLE_TIMEOUT_MINUTES * 60 * 1000;
+
+export function shouldSignOutForIdle(lastActivityMs: number, nowMs: number): boolean {
+  return nowMs - lastActivityMs >= IDLE_TIMEOUT_MS;
+}
+
+/** List the caller's active sessions (devices). */
+export async function listSessions(): Promise<SessionInfo[]> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error('Authentication required.');
+  }
+  const response = await fetch(`${API_BASE}/me/sessions`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const error = await readError(response);
+    throw new Error(error.detail);
+  }
+  return (await response.json()) as SessionInfo[];
+}
+
+/** Sign out one of the caller's other sessions. */
+export async function revokeSession(id: string): Promise<void> {
+  const token = getAccessToken();
+  if (!token) {
+    throw new Error('Authentication required.');
+  }
+  const response = await fetch(`${API_BASE}/me/sessions/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    const error = await readError(response);
+    throw new Error(error.detail);
+  }
+}
+
+/** Sign out all devices, including this one, and clear the local session. */
+export async function logoutAll(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/auth/logout-all`, {
+      method: 'POST',
+      headers: webSessionHeaders(),
+      credentials: 'include',
+    });
+  } finally {
+    accessToken = null;
+    csrfToken = null;
+  }
+}
+
 /** Request a password reset. Always answers 202 for known and unknown accounts. */
 export async function forgotPassword(organizationSlug: string, email: string): Promise<boolean> {
   const response = await fetch(`${API_BASE}/auth/password/forgot`, {

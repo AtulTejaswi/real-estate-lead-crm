@@ -24,6 +24,12 @@ class ProfileScreen extends ConsumerWidget {
           onTap: () => context.push('/mfa-enrol'),
         ),
         ListTile(
+          leading: const Icon(Icons.devices_outlined),
+          title: const Text('Devices and sessions'),
+          subtitle: const Text('See active sessions and sign out other devices.'),
+          onTap: () => context.push('/sessions'),
+        ),
+        ListTile(
           leading: const Icon(Icons.help_outline),
           title: const Text('Forgot password'),
           onTap: () => context.push('/forgot-password'),

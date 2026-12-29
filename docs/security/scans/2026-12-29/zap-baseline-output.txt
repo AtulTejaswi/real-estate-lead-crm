@@ -1,5 +1,5 @@
 Using the Automation Framework
-Total of 6 URLs
+Total of 10 URLs
 PASS: Vulnerable JS Library (Powered by Retire.js) [10003]
 PASS: In Page Banner Information Leak [10009]
 PASS: Cookie No HttpOnly Flag [10010]
@@ -66,13 +66,13 @@ PASS: Application Error Disclosure [90022]
 PASS: WSDL File Detection [90030]
 PASS: Loosely Scoped Cookie [90033]
 WARN-NEW: Information Disclosure - Suspicious Comments [10027] x 1 
-	http://host.docker.internal:18096/assets/index-nhNE94r0.js (200 OK)
-WARN-NEW: Storable and Cacheable Content [10049] x 5 
-	http://host.docker.internal:18096/assets/index-YLJdxpfD.css (200 OK)
-	http://host.docker.internal:18096/assets/index-nhNE94r0.js (200 OK)
+	http://host.docker.internal:18096/assets/index-D1M2gAwb.js (200 OK)
+WARN-NEW: Storable and Cacheable Content [10049] x 6 
+	http://host.docker.internal:18096/assets/index-D1M2gAwb.js (200 OK)
+	http://host.docker.internal:18096/assets/index-n2kkyBcj.css (200 OK)
 	http://host.docker.internal:18096 (200 OK)
-	http://host.docker.internal:18096/robots.txt (200 OK)
-	http://host.docker.internal:18096/sitemap.xml (200 OK)
+	http://host.docker.internal:18096/icons/apple-touch-icon.png (200 OK)
+	http://host.docker.internal:18096/manifest.json (200 OK)
 WARN-NEW: Modern Web Application [10109] x 3 
 	http://host.docker.internal:18096 (200 OK)
 	http://host.docker.internal:18096/robots.txt (200 OK)

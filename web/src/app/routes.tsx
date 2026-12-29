@@ -18,6 +18,7 @@ import { VisitsPage } from '../features/visits/VisitsPage';
 import { PropertiesPage } from '../features/shell/ShellPages';
 import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { SecurityPage } from '../features/security/SecurityPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { HelpPage } from '../features/help/HelpPage';
 import { AccountDeletionPage } from '../features/help/AccountDeletionPage';
@@ -49,6 +50,7 @@ export const routes: RouteObject[] = [
       { path: 'properties', element: <PropertiesPage /> },
       { path: 'properties/:id', element: <PropertyDetailPage /> },
       { path: 'reports', element: <ReportsPage /> },
+      { path: 'security', element: <SecurityPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'help', element: <HelpPage /> },
       { path: 'account-deletion', element: <AccountDeletionPage /> },

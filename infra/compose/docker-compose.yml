@@ -64,6 +64,8 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: local
+      # Refresh sessions idle longer than this must sign in again (minutes; 0 disables).
+      AUTH_REFRESH_IDLE_TIMEOUT_MINUTES: ${AUTH_REFRESH_IDLE_TIMEOUT_MINUTES:-15}
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-crm}
       # Runtime login: row-level security applies to every query.
       DB_USERNAME: crm_app

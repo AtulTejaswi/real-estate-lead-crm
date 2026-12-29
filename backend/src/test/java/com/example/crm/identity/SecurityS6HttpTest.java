@@ -225,6 +225,30 @@ class SecurityS6HttpTest {
         assertThat(known.body()).contains("\"code\":\"TOO_MANY_ATTEMPTS\"");
     }
 
+    @Test
+    void idleRefreshSessionExpiresAndCannotRefresh() throws Exception {
+        HttpResponse<String> login = post(
+                "/api/v1/auth/login",
+                "{\"organizationSlug\":\"acme-realty\",\"email\":\"agent@acme.test\",\"password\":\"" + GOOD_PASSWORD
+                        + "\"}",
+                null);
+        assertThat(login.statusCode()).isEqualTo(200);
+        String refreshToken = extractField(login.body(), "refreshToken");
+        assertThat(refreshToken).isNotBlank();
+
+        ownerExecute("UPDATE refresh_session SET last_used_at = now() - interval '16 minutes' WHERE user_id = '"
+                + AGENT_ID + "' AND revoked_at IS NULL");
+
+        HttpResponse<String> expired =
+                post("/api/v1/auth/refresh", "{\"refreshToken\":\"" + refreshToken + "\"}", null);
+        assertThat(expired.statusCode()).isEqualTo(401);
+
+        // The idle session is revoked, so the token stays dead even if the timestamp is reset.
+        ownerExecute("UPDATE refresh_session SET last_used_at = now() WHERE user_id = '" + AGENT_ID + "'");
+        HttpResponse<String> replay = post("/api/v1/auth/refresh", "{\"refreshToken\":\"" + refreshToken + "\"}", null);
+        assertThat(replay.statusCode()).isEqualTo(401);
+    }
+
     private void insertAudit(
             UUID id,
             UUID orgId,

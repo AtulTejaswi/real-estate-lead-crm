@@ -4,6 +4,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 const String accessTokenKey = 'access_token';
 const String refreshTokenKey = 'refresh_token';
 
+/// Web and mobile both lock a session after 15 minutes without activity.
+/// The server also rejects refresh sessions idle for this long.
+const Duration sessionIdleTimeout = Duration(minutes: 15);
+
+/// True when the app was in the background for at least [sessionIdleTimeout].
+bool shouldLockForInactivity(DateTime? backgroundedAt, DateTime now) {
+  if (backgroundedAt == null) return false;
+  return now.difference(backgroundedAt) >= sessionIdleTimeout;
+}
+
 const FlutterSecureStorage _storage = FlutterSecureStorage();
 const Duration _storageTimeout = Duration(seconds: 2);
 

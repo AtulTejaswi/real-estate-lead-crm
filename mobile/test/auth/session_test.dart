@@ -52,6 +52,25 @@ void main() {
     await clearSession();
   });
 
+  test('background lock starts after the idle limit', () {
+    final backgroundedAt = DateTime.utc(2026, 12, 29, 10);
+    expect(shouldLockForInactivity(null, backgroundedAt), isFalse);
+    expect(
+      shouldLockForInactivity(
+        backgroundedAt,
+        backgroundedAt.add(const Duration(minutes: 14)),
+      ),
+      isFalse,
+    );
+    expect(
+      shouldLockForInactivity(
+        backgroundedAt,
+        backgroundedAt.add(sessionIdleTimeout),
+      ),
+      isTrue,
+    );
+  });
+
   testWidgets('a signed-out start opens the sign-in screen', (tester) async {
     final dio = createDio(
       baseUrl: 'http://test/api/v1',

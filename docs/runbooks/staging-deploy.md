@@ -42,6 +42,8 @@ STORAGE_SECRET_KEY=<random>
 # Auth and file signing (openssl rand -base64 48)
 AUTH_JWT_SECRET=<random>
 FILES_SIGNING_KEY=<random>
+# Refresh sessions idle longer than this must sign in again (minutes; 0 disables).
+AUTH_REFRESH_IDLE_TIMEOUT_MINUTES=15
 
 # Attachment encryption at rest: 32 random bytes, base64 (openssl rand -base64 32)
 FILES_ENCRYPTION_KEY=<base64 32 bytes>

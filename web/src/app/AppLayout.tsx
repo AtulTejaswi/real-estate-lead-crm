@@ -6,6 +6,7 @@ import {
   logout,
   refresh,
   setAccessToken,
+  shouldSignOutForIdle,
   validateSession,
   type MeResponse,
 } from '../api/auth';
@@ -39,6 +40,7 @@ const NAV_GROUPS: ReadonlyArray<{
       { to: '/users', label: 'Users', icon: 'users' },
       { to: '/teams', label: 'Teams', icon: 'teams' },
       { to: '/audit', label: 'Audit log', icon: 'audit' },
+      { to: '/security', label: 'Security', icon: 'lock' },
       { to: '/settings', label: 'Settings', icon: 'settings' },
       { to: '/help', label: 'Help', icon: 'help' },
     ],
@@ -139,6 +141,30 @@ export function AppLayout() {
       cancelled = true;
     };
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (PUBLIC_PATHS.has(location.pathname)) {
+      return;
+    }
+    let lastActivity = Date.now();
+    const markActive = () => {
+      lastActivity = Date.now();
+    };
+    const events = ['mousedown', 'keydown', 'touchstart', 'scroll', 'pointermove'] as const;
+    events.forEach((eventName) => window.addEventListener(eventName, markActive, { passive: true }));
+    const timer = window.setInterval(() => {
+      if (shouldSignOutForIdle(lastActivity, Date.now())) {
+        window.clearInterval(timer);
+        void logout().finally(() => {
+          void navigate('/sign-in', { replace: true });
+        });
+      }
+    }, 30_000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((eventName) => window.removeEventListener(eventName, markActive));
+    };
+  }, [location.pathname, navigate]);
 
   const isPublic = PUBLIC_PATHS.has(location.pathname);
   const isSignIn = location.pathname === '/sign-in';
