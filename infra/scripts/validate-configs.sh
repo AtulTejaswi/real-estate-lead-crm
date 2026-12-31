@@ -12,6 +12,15 @@ for name in local staging e2e loadtest; do
   docker run --rm --add-host api:127.0.0.1 \
     -v "$ROOT/infra/nginx/${name}-web.conf:/etc/nginx/conf.d/default.conf:ro" \
     "$NGINX_IMAGE" nginx -t >/dev/null 2>&1
+  grep -q 'real_ip_header X-Forwarded-For;' "$ROOT/infra/nginx/${name}-web.conf" \
+    && grep -q 'real_ip_recursive on;' "$ROOT/infra/nginx/${name}-web.conf" \
+    && grep -q 'set_real_ip_from 172.16.0.0/12;' "$ROOT/infra/nginx/${name}-web.conf" \
+    && grep -q 'proxy_set_header X-Forwarded-For \$remote_addr;' "$ROOT/infra/nginx/${name}-web.conf" \
+    && grep -q 'proxy_set_header X-Forwarded-Proto \$forwarded_proto;' "$ROOT/infra/nginx/${name}-web.conf" \
+    && grep -q 'map \$http_x_forwarded_proto \$forwarded_proto' "$ROOT/infra/nginx/${name}-web.conf" || {
+      echo "FAIL: ${name}-web.conf is missing trusted-proxy real-IP settings." >&2
+      exit 1
+    }
   echo "OK: nginx ${name}-web.conf"
 done
 

@@ -25,7 +25,7 @@ sudo systemctl enable --now caddy
 sudo systemctl reload caddy
 ```
 
-Caddy listens on 80 and 443, gets a certificate and proxies to `127.0.0.1:8080`.
+Caddy listens on 80 and 443, gets a certificate and proxies to `127.0.0.1:8080`. The staging nginx config trusts loopback/private proxy hops and reads `X-Forwarded-For`, while the example Caddyfile overwrites that header with `{remote_host}`; keep the web port bound to loopback so public clients cannot spoof it. Without this, every client shares the proxy IP for rate limits and audit/session records. Keep DNS-only (grey cloud) at Cloudflare so `{remote_host}` is the actual client.
 
 ## 3. Configure staging secrets
 

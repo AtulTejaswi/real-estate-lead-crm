@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { ServiceWorkerUpdates } from './ServiceWorkerUpdates';
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -21,5 +22,10 @@ export function AppProviders({
   children: ReactNode;
   client?: QueryClient;
 }) {
-  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={client}>
+      {children}
+      <ServiceWorkerUpdates />
+    </QueryClientProvider>
+  );
 }

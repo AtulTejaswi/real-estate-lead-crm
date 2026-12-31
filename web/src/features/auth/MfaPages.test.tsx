@@ -52,7 +52,7 @@ describe('MFA pages', () => {
     );
     renderAt('/sign-in');
 
-    await user.type(screen.getByLabelText('Organisation'), 'acme-realty');
+    await user.type(await screen.findByLabelText('Organisation'), 'acme-realty');
     await user.type(screen.getByLabelText('Email'), 'admin@acme.test');
     await user.type(screen.getByLabelText('Password'), 'secret passphrase');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -78,7 +78,7 @@ describe('MFA pages', () => {
     );
     renderAt('/mfa');
 
-    await user.type(screen.getByLabelText('Authentication code'), '123456');
+    await user.type(await screen.findByLabelText('Authentication code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Verify' }));
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('MFA pages', () => {
     );
     renderAt('/mfa');
 
-    await user.click(screen.getByRole('button', { name: 'Use a recovery code' }));
+    await user.click(await screen.findByRole('button', { name: 'Use a recovery code' }));
     await user.type(screen.getByLabelText('Recovery code'), 'ABCDE12345');
     await user.click(screen.getByRole('button', { name: 'Verify' }));
 
@@ -142,7 +142,7 @@ describe('MFA pages', () => {
     });
     renderAt('/mfa-enrol');
 
-    await user.type(screen.getByLabelText('Current password'), 'secret passphrase');
+    await user.type(await screen.findByLabelText('Current password'), 'secret passphrase');
     await user.click(screen.getByRole('button', { name: 'Start setup' }));
     expect(await screen.findByDisplayValue('JBSWY3DPEHPK3PXP')).toBeInTheDocument();
 

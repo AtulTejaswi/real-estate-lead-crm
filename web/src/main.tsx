@@ -19,12 +19,3 @@ createRoot(container).render(
     </AppProviders>
   </StrictMode>,
 );
-
-// Register the offline app-shell service worker in production builds only.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Offline shell is an enhancement; sign-in and API calls work without it.
-    });
-  });
-}

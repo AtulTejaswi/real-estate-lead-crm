@@ -41,7 +41,7 @@ After this is live, repeat `security-check.sh` against HTTPS and record the head
 - [ ] Trivy/OSV scans and SBOM run in CI for the release tag; container image scan on the built API and web images. Ready in CI: pushing a `v*` tag runs the `security` job (source scans and source SBOM) and the `release` job (builds both images, scans them with Trivy, uploads image SBOMs as `release-sbom-<tag>`). Tick this box after the first real release-tag run.
 - [ ] Production profile active (`SPRING_PROFILES_ACTIVE=prod`) with JSON logs shipped to the log service; local DEBUG profile never used.
 - [ ] Seed/bootstrap code refused in production; only fictional data in development and staging.
-- [ ] Rate limits reviewed for the real IP setup (single client IP vs behind a load balancer; `X-Forwarded-For` trusted only from the proxy).
+- [ ] Rate limits reviewed for the real IP setup (single client IP vs behind a load balancer; `X-Forwarded-For` trusted only from the proxy). All nginx configs trust loopback/private proxy hops, resolve the real client IP, overwrite `X-Forwarded-For` with `$remote_addr`, and preserve `X-Forwarded-Proto`; keep the web port loopback-only and Caddy's forwarding headers intact.
 
 ## 4. Mobile app (needs a device and signing keys)
 

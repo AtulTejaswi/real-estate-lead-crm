@@ -1,30 +1,96 @@
+import { lazy } from 'react';
 import type { RouteObject } from 'react-router';
 import { Navigate } from 'react-router';
-import { AuditLogPage } from '../features/audit/AuditLogPage';
-import { AcceptInvitationPage } from '../features/auth/AcceptInvitationPage';
-import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
-import { MfaEnrolPage } from '../features/auth/MfaEnrolPage';
-import { MfaPage } from '../features/auth/MfaPage';
-import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
-import { SignInPage } from '../features/auth/SignInPage';
-import { TeamsPage } from '../features/users/TeamsPage';
-import { UsersPage } from '../features/users/UsersPage';
-import { LeadDetailPage } from '../features/leads/LeadDetailPage';
-import { LeadsPage } from '../features/leads/LeadsPage';
-import { FollowUpsPage } from '../features/followups/FollowUpsPage';
-import { HomePage } from '../features/home/HomePage';
-import { ImportPage } from '../features/imports/ImportPage';
-import { VisitsPage } from '../features/visits/VisitsPage';
-import { PropertiesPage } from '../features/shell/ShellPages';
-import { PropertyDetailPage } from '../features/properties/PropertyDetailPage';
-import { ReportsPage } from '../features/reports/ReportsPage';
-import { SecurityPage } from '../features/security/SecurityPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
-import { HelpPage } from '../features/help/HelpPage';
-import { AccountDeletionPage } from '../features/help/AccountDeletionPage';
-import { PrivacyPolicyPage } from '../features/help/PrivacyPolicyPage';
 import { AppLayout } from './AppLayout';
-import { NotFoundPage } from './NotFoundPage';
+
+const AcceptInvitationPage = lazy(() =>
+  import('../features/auth/AcceptInvitationPage').then((module) => ({
+    default: module.AcceptInvitationPage,
+  })),
+);
+const AuditLogPage = lazy(() =>
+  import('../features/audit/AuditLogPage').then((module) => ({ default: module.AuditLogPage })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../features/auth/ForgotPasswordPage').then((module) => ({
+    default: module.ForgotPasswordPage,
+  })),
+);
+const HomePage = lazy(() =>
+  import('../features/home/HomePage').then((module) => ({ default: module.HomePage })),
+);
+const ImportPage = lazy(() =>
+  import('../features/imports/ImportPage').then((module) => ({ default: module.ImportPage })),
+);
+const LeadDetailPage = lazy(() =>
+  import('../features/leads/LeadDetailPage').then((module) => ({
+    default: module.LeadDetailPage,
+  })),
+);
+const LeadsPage = lazy(() =>
+  import('../features/leads/LeadsPage').then((module) => ({ default: module.LeadsPage })),
+);
+const MfaEnrolPage = lazy(() =>
+  import('../features/auth/MfaEnrolPage').then((module) => ({ default: module.MfaEnrolPage })),
+);
+const MfaPage = lazy(() =>
+  import('../features/auth/MfaPage').then((module) => ({ default: module.MfaPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('../features/auth/ResetPasswordPage').then((module) => ({
+    default: module.ResetPasswordPage,
+  })),
+);
+const SignInPage = lazy(() =>
+  import('../features/auth/SignInPage').then((module) => ({ default: module.SignInPage })),
+);
+const TeamsPage = lazy(() =>
+  import('../features/users/TeamsPage').then((module) => ({ default: module.TeamsPage })),
+);
+const UsersPage = lazy(() =>
+  import('../features/users/UsersPage').then((module) => ({ default: module.UsersPage })),
+);
+const FollowUpsPage = lazy(() =>
+  import('../features/followups/FollowUpsPage').then((module) => ({
+    default: module.FollowUpsPage,
+  })),
+);
+const VisitsPage = lazy(() =>
+  import('../features/visits/VisitsPage').then((module) => ({ default: module.VisitsPage })),
+);
+const PropertiesPage = lazy(() =>
+  import('../features/shell/ShellPages').then((module) => ({ default: module.PropertiesPage })),
+);
+const PropertyDetailPage = lazy(() =>
+  import('../features/properties/PropertyDetailPage').then((module) => ({
+    default: module.PropertyDetailPage,
+  })),
+);
+const ReportsPage = lazy(() =>
+  import('../features/reports/ReportsPage').then((module) => ({ default: module.ReportsPage })),
+);
+const SecurityPage = lazy(() =>
+  import('../features/security/SecurityPage').then((module) => ({ default: module.SecurityPage })),
+);
+const SettingsPage = lazy(() =>
+  import('../features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })),
+);
+const HelpPage = lazy(() =>
+  import('../features/help/HelpPage').then((module) => ({ default: module.HelpPage })),
+);
+const AccountDeletionPage = lazy(() =>
+  import('../features/help/AccountDeletionPage').then((module) => ({
+    default: module.AccountDeletionPage,
+  })),
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('../features/help/PrivacyPolicyPage').then((module) => ({
+    default: module.PrivacyPolicyPage,
+  })),
+);
+const NotFoundPage = lazy(() =>
+  import('./NotFoundPage').then((module) => ({ default: module.NotFoundPage })),
+);
 
 export const routes: RouteObject[] = [
   {

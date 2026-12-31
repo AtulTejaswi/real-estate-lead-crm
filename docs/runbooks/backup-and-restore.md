@@ -21,10 +21,12 @@ If `BACKUP_PASSPHRASE` is set, every artifact is encrypted with AES-256 (openssl
 
 ```bash
 # Example: copy the whole encrypted backup folder to an S3-compatible bucket with rclone.
-BACKUP_OFFSITE_CMD='rclone copy "$1" remote:crm-backups/$(basename "$1")' bash infra/scripts/backup.sh
+BACKUP_PASSPHRASE='choose-a-strong-passphrase' \
+  BACKUP_OFFSITE_CMD='rclone copy "$1" remote:crm-backups/$(basename "$1")' \
+  bash infra/scripts/backup.sh
 ```
 
-A failed offsite command exits non-zero so monitoring alerts; the local backup is kept.
+The script refuses `BACKUP_OFFSITE_CMD` without `BACKUP_PASSPHRASE`, so personal data is never copied offsite in plaintext. A failed offsite command exits non-zero so monitoring alerts; the local backup is kept. Backup folders and artifacts are created with owner-only permissions (`umask 077`).
 
 ## Make a backup
 
@@ -87,7 +89,7 @@ Sample units are in `infra/systemd/` (`crm-backup.service`, `crm-backup.timer`, 
 sudo cp /srv/crm/infra/systemd/crm-*.service /srv/crm/infra/systemd/crm-*.timer /etc/systemd/system/
 # /srv/crm/.env.backup must be readable only by deploy and contain at least:
 #   ENV_FILE=/srv/crm/.env.staging
-#   BACKUP_PASSPHRASE=...
+#   BACKUP_PASSPHRASE=...            # required whenever BACKUP_OFFSITE_CMD is set
 #   BACKUP_RETENTION_DAYS=14
 #   BACKUP_OFFSITE_CMD='rclone copy "$1" remote:crm-backups/$(basename "$1")'
 chmod 600 /srv/crm/.env.backup

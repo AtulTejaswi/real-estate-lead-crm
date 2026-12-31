@@ -1,6 +1,7 @@
 # Host-level TLS terminator for staging/production (example, copy and edit the domain).
 # Caddy gets and renews Let's Encrypt certificates automatically and redirects HTTP to HTTPS.
 # The CRM web container binds only to 127.0.0.1:8080 (see docker-compose.staging.yml).
+# Its nginx config trusts this proxy hop and uses X-Forwarded-For for per-IP rate limits.
 #
 # Install Caddy on the host, put this file at /etc/caddy/Caddyfile, then:
 #   sudo systemctl reload caddy
@@ -9,7 +10,11 @@ staging.example.com {
     encode zstd gzip
 
     reverse_proxy 127.0.0.1:8080 {
+        # Overwrite forwarding headers so clients cannot spoof them. Keep Cloudflare in
+        # DNS-only mode: proxying through Cloudflare makes {remote_host} the Cloudflare edge.
+        header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
         header_up X-Real-IP {remote_host}
     }
 

@@ -1,9 +1,15 @@
 /*
- * Service worker for the CRM web app: caches the static app shell so the installed
- * home-screen app opens offline. API calls are never cached; auth data stays in memory/cookies.
+ * Service worker for the CRM web app: caches the static app shell (including every
+ * hashed route chunk) so the installed home-screen app opens offline. API calls are
+ * never cached; auth data stays in memory/cookies. A new version waits until the user
+ * confirms "Refresh now" so an open session is not swapped mid-edit.
  */
-const SHELL_CACHE = 'crm-shell-v1';
-const RUNTIME_CACHE = 'crm-runtime-v1';
+// Vite replaces this token with a hash of the built assets, so each deploy gets fresh caches.
+const CACHE_VERSION = '__CACHE_VERSION__';
+const SHELL_CACHE = `crm-shell-${CACHE_VERSION}`;
+const RUNTIME_CACHE = `crm-runtime-${CACHE_VERSION}`;
+// Vite injects the built /assets/* chunks into PRECACHE_ASSETS at build time.
+const PRECACHE_ASSETS = [/*__PRECACHE_ASSETS__*/];
 const SHELL_URLS = [
   '/',
   '/index.html',
@@ -11,15 +17,31 @@ const SHELL_URLS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
+  '/fonts/manrope-latin.woff2',
+  '/fonts/fraunces-latin.woff2',
+  ...PRECACHE_ASSETS,
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(SHELL_URLS))
-      .then(() => self.skipWaiting()),
+      .then((cache) => cache.addAll([...new Set(SHELL_URLS)]))
+      .then(() => {
+        // First install has no active worker; activate immediately. Updates wait for the
+        // user's Refresh action via the SKIP_WAITING message below.
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+        return undefined;
+      }),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    void self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -58,14 +80,27 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || caches.match('/'))),
+        .catch(() =>
+          caches
+            .match('/index.html')
+            .then((cached) => cached || caches.match('/'))
+            .then(
+              (cached) =>
+                cached ||
+                new Response('Offline', {
+                  status: 503,
+                  headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+                }),
+            ),
+        ),
     );
     return;
   }
 
-  // Hashed assets and icons: cache first, fill the cache on first use.
+  // Hashed assets, fonts and icons: cache first, fill the cache on first use.
   if (
     url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/fonts/') ||
     url.pathname.startsWith('/icons/') ||
     url.pathname === '/manifest.json'
   ) {

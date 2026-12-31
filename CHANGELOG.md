@@ -3,6 +3,12 @@
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
 ## [Unreleased] - Phase 10: Hardening (started, local part)
+### Changed (2027-01-01, PWA, proxy and backup tuning)
+- Web PWA: route-level lazy loading splits pages into chunks (main JS 113.6 KB gzip, down from 137.8 KB); a Vite build hook injects every `/assets/*.js|css` chunk into `sw.js` precache so offline navigation works for pages not opened yet. Added an accessible “new version ready” banner (`ServiceWorkerUpdates`) that waits for user confirmation before activating a new worker, checks for updates when the tab becomes visible, caches fonts, and adds a route error boundary with Reload fallback. Manifest gains `id`, `lang`, `display_override` and Leads/Follow-ups shortcuts.
+- Nginx edges (`local`, `staging`, `e2e`, `loadtest`): trust loopback/private proxy hops with `real_ip_header X-Forwarded-For` + `real_ip_recursive on`, overwrite upstream `X-Forwarded-For` with `$remote_addr` so clients cannot spoof it, and preserve HTTPS via a `map $http_x_forwarded_proto $forwarded_proto` for API-generated signed URLs/exports. `Caddyfile.example` overwrites `X-Forwarded-For`, `X-Forwarded-Host` and `X-Real-IP`; `validate-configs.sh` asserts the real-IP/proto settings.
+- Backup script creates folders/files with `umask 077` and refuses `BACKUP_OFFSITE_CMD` unless `BACKUP_PASSPHRASE` is set; docs and `.env.example` updated. `README`, staging-deploy, server-hardening and run-e2e notes updated.
+- Verification: local Playwright offline-shell check passed; full E2E suite (10 journeys + PWA shell check) passed on a fresh Compose stack; `validate-configs.sh` passed; encrypted backup with offsite hook and guard test passed.
+
 ### Added (2026-12-31, launch blockers)
 - SMTP email sender (`spring-boot-starter-mail`) for invitations and password resets, selected when `MAIL_HOST` is set; local dev falls back to the no-op logger. The `prod` profile guard now requires `MAIL_HOST` and `MAIL_FROM`.
 - Web service worker (`web/public/sw.js`) for installable, offline-shell PWA behaviour; caches only the app shell and static assets, never `/api/` responses.

@@ -11,6 +11,8 @@
 #                         e.g. 'rclone copy "$1" remote:crm-backups'
 # The backup holds personal data. Keep it private and never commit it (backups/ is ignored).
 set -euo pipefail
+# Never create plaintext dumps or archives with group/world-readable permissions.
+umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-crm-local}"
@@ -37,6 +39,10 @@ DB_OWNER="${POSTGRES_USER:-crm_owner}"
 
 if [ -n "$BACKUP_PASSPHRASE" ] && ! command -v openssl >/dev/null 2>&1; then
   echo "FAIL: BACKUP_PASSPHRASE is set but openssl is not on PATH." >&2
+  exit 1
+fi
+if [ -n "$BACKUP_OFFSITE_CMD" ] && [ -z "$BACKUP_PASSPHRASE" ]; then
+  echo "FAIL: BACKUP_OFFSITE_CMD requires BACKUP_PASSPHRASE so offsite copies are encrypted." >&2
   exit 1
 fi
 

@@ -84,7 +84,7 @@ This README has two parts. The first part explains what the product does today i
 
 ## 🧪 What the End-to-End Journeys Check
 
-The Playwright journeys drive the real web app in a browser against a fresh stack. All 10 journeys pass on a fresh stack.
+The Playwright journeys drive the real web app in a browser against a fresh stack. All 10 journeys plus the offline PWA shell check pass on a fresh stack.
 
 | Journey | What it proves |
 |---------|----------------|
@@ -200,7 +200,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ### Phase 10 Local Hardening Checks
 
 ```bash
-bash infra/scripts/backup.sh                  # back up database and files to backups/<time>/ (prunes copies older than BACKUP_RETENTION_DAYS; optional BACKUP_OFFSITE_CMD)
+bash infra/scripts/backup.sh                  # back up database and files to backups/<time>/ (prunes copies older than BACKUP_RETENTION_DAYS; optional encrypted BACKUP_OFFSITE_CMD)
 bash infra/scripts/restore-drill.sh           # restore the newest backup in a separate stack and compare
 bash infra/scripts/monitor.sh                 # health, disk, backup age and token scan (use --watch to repeat)
 bash infra/scripts/security-check.sh          # local security evidence (add --rate-limit to probe login limits)
@@ -223,7 +223,7 @@ Runbooks: `docs/runbooks/backup-and-restore.md`, `docs/runbooks/monitoring-and-a
 bash infra/scripts/run-e2e.sh
 ```
 
-The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 10 journeys. It removes the stack and its data when it ends. If Chromium is missing, run `cd web && npx playwright install chromium` once. On a slow or offline network, run `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` to use the virus signatures baked into the scanner image.
+The script starts a fresh, separate Compose stack on port 18080, waits for the virus scanner to be ready, creates the first Admin, and runs all 10 journeys plus the offline PWA shell check. It removes the stack and its data when it ends. If Chromium is missing, run `cd web && npx playwright install chromium` once. On a slow or offline network, run `CLAMAV_NO_FRESHCLAMD=true bash infra/scripts/run-e2e.sh` to use the virus signatures baked into the scanner image.
 
 ---
 

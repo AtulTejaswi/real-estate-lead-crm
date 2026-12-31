@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
   getAccessToken,
@@ -12,6 +12,15 @@ import {
 } from '../api/auth';
 import { BrandMark } from './BrandMark';
 import { Icon, type IconName } from './icons';
+import { RouteBoundary } from './RouteBoundary';
+
+function RouteFallback() {
+  return (
+    <div className="loading-state route-loading" role="status">
+      Loading…
+    </div>
+  );
+}
 
 const NAV_GROUPS: ReadonlyArray<{
   label: string;
@@ -187,7 +196,11 @@ export function AppLayout() {
           className={isSignIn ? 'public-main public-main--flush' : 'public-main'}
           tabIndex={-1}
         >
-          <Outlet />
+          <RouteBoundary resetKey={location.pathname}>
+            <Suspense fallback={<RouteFallback />}>
+              <Outlet />
+            </Suspense>
+          </RouteBoundary>
         </main>
       </div>
     );
@@ -299,7 +312,13 @@ export function AppLayout() {
             </div>
           </header>
           <main id="main" className="app-main" tabIndex={-1}>
-            {isReady ? <Outlet /> : null}
+            {isReady ? (
+              <RouteBoundary resetKey={location.pathname}>
+                <Suspense fallback={<RouteFallback />}>
+                  <Outlet />
+                </Suspense>
+              </RouteBoundary>
+            ) : null}
           </main>
         </div>
       </div>
