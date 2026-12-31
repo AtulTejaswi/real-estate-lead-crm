@@ -1,6 +1,6 @@
 # Backup and restore runbook
 
-Status: local Compose scripts and drill verified on 26 Dec 2026 (`docs/phase-10/PHASE_10_REPORT.md`).
+Status: local Compose scripts and drill verified on 26 Dec 2026 (`docs/phase-10/PHASE_10_REPORT.md`). Retention pruning, the offsite-copy hook and sample systemd timers were added 31 Dec 2026.
 Production (managed database, offsite copies, encrypted disks) still needs a human to set up and test.
 
 ## What a backup contains (Phase 10, local)
@@ -11,11 +11,20 @@ Production (managed database, offsite copies, encrypted disks) still needs a hum
 |------|------------|
 | `db.dump` | PostgreSQL custom-format dump (`pg_dump -Fc`) as the table owner `crm_owner` |
 | `files.tar` | Private attachment volume `files-data` (uploaded files) |
-| `storage.tar` | SeaweedFS volume `storage-data` (not used by the API yet; kept for completeness) |
+| `storage.tar` | Optional SeaweedFS volume `storage-data`, only when the opt-in `storage` Compose profile has been used (the API stores attachments on `files-data`) |
 | `manifest.txt` | Time, project, database name, git commit, encrypted yes/no |
 | `SHA256SUMS` | Checksums of all artifacts |
 
 If `BACKUP_PASSPHRASE` is set, every artifact is encrypted with AES-256 (openssl PBKDF2) and the plain file is deleted. Backups hold personal data: keep them private, keep the passphrase outside the backup folder, and copy them off the machine for real use.
+
+`backup.sh` prunes timestamped backup folders older than `BACKUP_RETENTION_DAYS` (default 14; `0` disables pruning). Set `BACKUP_OFFSITE_CMD` to run an offsite copy after a successful backup; the variable is passed the backup directory as `$1`:
+
+```bash
+# Example: copy the whole encrypted backup folder to an S3-compatible bucket with rclone.
+BACKUP_OFFSITE_CMD='rclone copy "$1" remote:crm-backups/$(basename "$1")' bash infra/scripts/backup.sh
+```
+
+A failed offsite command exits non-zero so monitoring alerts; the local backup is kept.
 
 ## Make a backup
 
@@ -70,10 +79,29 @@ On a fresh isolated project with an Admin and a probe file:
 - encrypted backup + drill with passphrase: PASSED;
 - encrypted backup without passphrase: refused with `FAIL: db.dump is encrypted. Set BACKUP_PASSPHRASE.`
 
+## Scheduling backups and monitoring on a server (systemd)
+
+Sample units are in `infra/systemd/` (`crm-backup.service`, `crm-backup.timer`, `crm-monitor.service`, `crm-monitor.timer`). On the host, as `deploy`:
+
+```bash
+sudo cp /srv/crm/infra/systemd/crm-*.service /srv/crm/infra/systemd/crm-*.timer /etc/systemd/system/
+# /srv/crm/.env.backup must be readable only by deploy and contain at least:
+#   ENV_FILE=/srv/crm/.env.staging
+#   BACKUP_PASSPHRASE=...
+#   BACKUP_RETENTION_DAYS=14
+#   BACKUP_OFFSITE_CMD='rclone copy "$1" remote:crm-backups/$(basename "$1")'
+chmod 600 /srv/crm/.env.backup
+sudo systemctl daemon-reload
+sudo systemctl enable --now crm-backup.timer crm-monitor.timer
+systemctl list-timers 'crm-*'
+```
+
+The backup timer runs daily at 01:30 UTC and the monitor every 5 minutes. The monitor's `ALERT_WEBHOOK_URL` and `BACKUP_DIR` go in `/srv/crm/.env.monitor` (see `docs/runbooks/monitoring-and-alerts.md`). Adjust the `User`, `WorkingDirectory` and paths in the unit files if the repository is not at `/srv/crm`.
+
 ## Needs a human or outside setup (production)
 
 - [ ] Encrypted disk on the database and backup host (cloud disk encryption or LUKS).
-- [ ] Schedule `backup.sh` (or the provider's snapshot tool) daily and keep at least 7 daily + 4 weekly copies offsite.
+- [ ] Schedule `backup.sh` (or the provider's snapshot tool) daily and keep at least 7 daily + 4 weekly copies offsite (use the sample `infra/systemd/crm-backup.*` units and `BACKUP_OFFSITE_CMD`).
 - [ ] Encrypt offsite copies and store the passphrase in a password manager or secrets vault, not in `.env`.
 - [ ] Run a restore drill on staging and record the time taken (target: under 1 hour).
 - [ ] Confirm database backups also cover the DPDP requirement to dispose of expired data in backups (see `docs/privacy/data-inventory.md`).

@@ -62,7 +62,8 @@ code="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$BASE/actuator/health" 2>/
 if [ "$code" = "404" ]; then pass "actuator blocked at edge" "HTTP 404"; else fail "actuator blocked at edge" "got HTTP $code"; fi
 
 # 3. Only the web edge publishes a port, and only on loopback (S-09).
-for service in db storage clamav api; do
+#    SeaweedFS storage is an optional profile and is intentionally not part of the default stack.
+for service in db clamav api; do
   id="$("${COMPOSE[@]}" ps -q "$service" 2>/dev/null | head -1 || true)"
   if [ -z "$id" ]; then
     warn "no published port for $service" "container not running"
@@ -120,7 +121,8 @@ if [ "${password_lines:-0}" -eq 0 ]; then pass "api logs have no password fields
 email_lines="$(printf '%s\n' "$api_logs" | grep -cE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' || true)"
 if [ "${email_lines:-0}" -eq 0 ]; then pass "api logs have no email addresses" "0 lines"; else warn "api logs have no email addresses" "${email_lines} lines contain an email; check they are expected"; fi
 
-# 8. Optional: login throttling at the edge (S-05). Local edge limit is 10 r/min.
+# 8. Optional: login throttling at the edge (S-05). Local edge limit is 10 r/min for login,
+#    MFA verify and password reset; refresh and logout use a separate, higher limit.
 if [ "$RATE_LIMIT" -eq 1 ]; then
   got_429=0
   for _ in $(seq 1 10); do
@@ -130,6 +132,15 @@ if [ "$RATE_LIMIT" -eq 1 ]; then
     [ "$c" = "429" ] && got_429=1
   done
   if [ "$got_429" -eq 1 ]; then pass "login throttling" "edge returned 429 after repeated bad logins"; else fail "login throttling" "no 429 after 10 bad logins"; fi
+
+  # Session refresh uses a separate, higher limit, so a team behind one office IP is not locked
+  # out of normal session renewal after a few bad logins.
+  refresh_code="$(curl -sS -o /dev/null -w '%{http_code}' -m 5 -X POST "$BASE/api/v1/auth/refresh" 2>/dev/null || echo 000)"
+  if [ "$refresh_code" != "429" ] && [ "$refresh_code" != "000" ]; then
+    pass "session refresh limit" "refresh is not blocked by the login limit (HTTP $refresh_code)"
+  else
+    fail "session refresh limit" "refresh was blocked after bad logins (HTTP $refresh_code)"
+  fi
 else
   warn "login throttling probe skipped" "run with --rate-limit (pauses local logins for about 1 minute)"
 fi

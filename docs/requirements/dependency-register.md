@@ -11,6 +11,7 @@ Allowed default licences: MIT, Apache-2.0, BSD, ISC, PostgreSQL. Review set: LGP
 | Dependency | Version | Purpose | Licence (SPDX) | Maintenance | Notes |
 |---|---|---|---|---|---|
 | Spring Boot parent + starters: `webmvc`, `validation`, `actuator`, `data-jpa`, `flyway` | 4.2.1 | REST API, bean validation, health probes, ORM, migrations | Apache-2.0 | Active (current 4.2 line, released Dec 2026) | Parent manages versions |
+| `spring-boot-starter-mail` (`spring-boot-mail`, `jakarta.mail-api`, `angus-mail`, `angus-activation`) | 4.2.1 / 2.1.5 / 2.0.5 / 2.0.3 | SMTP delivery for invitations and password resets | Apache-2.0; Jakarta Mail EPL-2.0 OR GPL-2.0-with-Classpath-Exception OR EDL-1.0; Angus Mail EDL-1.0/EPL-2.0 | Active | Review: unmodified EPL/EDL runtime libraries; EDL is BSD-3-Clause-like; added Dec 2026 |
 | Flyway (`flyway-core` via starter, `flyway-database-postgresql`) | 12.11.0 | SQL schema migrations | Apache-2.0 | Active | Community edition features only |
 | PostgreSQL JDBC driver | Boot BOM | Database access | BSD-2-Clause | Active | — |
 | Hibernate ORM (transitive) | Boot BOM (7.4.x) | JPA implementation | LGPL-2.1-or-later | Active | Review: LGPL library, unmodified, dynamically linked |

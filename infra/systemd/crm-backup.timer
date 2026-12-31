@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily CRM encrypted backup
+
+[Timer]
+# Runs daily at 01:30 UTC, before the in-app retention job (02:30 UTC) and after the day's work.
+OnCalendar=*-*-* 01:30:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

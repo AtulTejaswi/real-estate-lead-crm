@@ -310,54 +310,54 @@ export function VisitsPage() {
       {!loading && visits.length === 0 ? <p>No site visits yet. Schedule one above.</p> : null}
       {visits.length > 0 ? (
         <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Lead</th>
-              <th>Property</th>
-              <th>Agent</th>
-              <th>Time</th>
-              <th>Location</th>
-              <th>Status</th>
-              <th>Feedback</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visits.map((visit) => (
-              <tr key={visit.id}>
-                <td>
-                  <Link to={`/leads/${visit.lead.id}`}>
-                    {visit.lead.leadNumber} {visit.lead.name}
-                  </Link>
-                </td>
-                <td>{visit.property?.name ?? ''}</td>
-                <td>{visit.agent.name}</td>
-                <td>{new Date(visit.scheduledAt).toLocaleString()}</td>
-                <td>{visit.location}</td>
-                <td>{visit.status}</td>
-                <td>{visit.feedback ?? ''}</td>
-                <td>
-                  {visit.status === 'SCHEDULED' || visit.status === 'RESCHEDULED' ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOutcomeVisit(visit);
-                        setOutcome('COMPLETED');
-                        setFeedback('');
-                        setRescheduledAt('');
-                        setError(null);
-                        setStatus(null);
-                      }}
-                    >
-                      Record outcome
-                    </button>
-                  ) : null}
-                </td>
+          <table>
+            <thead>
+              <tr>
+                <th>Lead</th>
+                <th>Property</th>
+                <th>Agent</th>
+                <th>Time</th>
+                <th>Location</th>
+                <th>Status</th>
+                <th>Feedback</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {visits.map((visit) => (
+                <tr key={visit.id}>
+                  <td>
+                    <Link to={`/leads/${visit.lead.id}`}>
+                      {visit.lead.leadNumber} {visit.lead.name}
+                    </Link>
+                  </td>
+                  <td>{visit.property?.name ?? ''}</td>
+                  <td>{visit.agent.name}</td>
+                  <td>{new Date(visit.scheduledAt).toLocaleString()}</td>
+                  <td>{visit.location}</td>
+                  <td>{visit.status}</td>
+                  <td>{visit.feedback ?? ''}</td>
+                  <td>
+                    {visit.status === 'SCHEDULED' || visit.status === 'RESCHEDULED' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOutcomeVisit(visit);
+                          setOutcome('COMPLETED');
+                          setFeedback('');
+                          setRescheduledAt('');
+                          setError(null);
+                          setStatus(null);
+                        }}
+                      >
+                        Record outcome
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
 

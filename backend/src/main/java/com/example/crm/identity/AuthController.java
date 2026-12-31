@@ -43,6 +43,7 @@ public class AuthController {
     private final MfaService mfaService;
     private final ObjectMapper objectMapper;
     private final long accessTtlMinutes;
+    private final boolean cookieSecure;
 
     public AuthController(
             AuthService authService,
@@ -50,13 +51,15 @@ public class AuthController {
             UserAdminService userAdminService,
             MfaService mfaService,
             ObjectMapper objectMapper,
-            @Value("${crm.auth.access-token-ttl-minutes:10}") long accessTtlMinutes) {
+            @Value("${crm.auth.access-token-ttl-minutes:10}") long accessTtlMinutes,
+            @Value("${crm.auth.cookie-secure:true}") boolean cookieSecure) {
         this.authService = authService;
         this.jwtService = jwtService;
         this.userAdminService = userAdminService;
         this.mfaService = mfaService;
         this.objectMapper = objectMapper;
         this.accessTtlMinutes = accessTtlMinutes;
+        this.cookieSecure = cookieSecure;
     }
 
     @PostMapping("/api/v1/auth/login")
@@ -384,7 +387,7 @@ public class AuthController {
                 response,
                 ResponseCookie.from(REFRESH_COOKIE, refreshToken)
                         .httpOnly(true)
-                        .secure(true)
+                        .secure(cookieSecure)
                         .sameSite("Strict")
                         .path(AUTH_COOKIE_PATH)
                         .maxAge(REFRESH_COOKIE_MAX_AGE)
@@ -393,7 +396,7 @@ public class AuthController {
                 response,
                 ResponseCookie.from(CSRF_COOKIE, jwtService.generateCsrfToken(refreshToken))
                         .httpOnly(false)
-                        .secure(true)
+                        .secure(cookieSecure)
                         .sameSite("Strict")
                         .path("/")
                         .maxAge(REFRESH_COOKIE_MAX_AGE)
@@ -408,7 +411,7 @@ public class AuthController {
                 response,
                 ResponseCookie.from(REFRESH_COOKIE, "")
                         .httpOnly(true)
-                        .secure(true)
+                        .secure(cookieSecure)
                         .sameSite("Strict")
                         .path(AUTH_COOKIE_PATH)
                         .maxAge(Duration.ZERO)
@@ -417,7 +420,7 @@ public class AuthController {
                 response,
                 ResponseCookie.from(CSRF_COOKIE, "")
                         .httpOnly(false)
-                        .secure(true)
+                        .secure(cookieSecure)
                         .sameSite("Strict")
                         .path("/")
                         .maxAge(Duration.ZERO)

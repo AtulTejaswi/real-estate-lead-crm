@@ -143,7 +143,8 @@ docker compose --env-file .env -f infra/compose/docker-compose.yml up --build
 
 - **Web + API**: http://localhost:8080 (API at `/api/v1`, `/actuator` blocked)
 - The API container runs database migrations at start (16 migrations, schema phase 10)
-- Services: PostgreSQL, SeaweedFS (file storage), ClamAV (virus scan), API, Web (nginx)
+- Services: PostgreSQL, ClamAV (virus scan), API, Web (nginx). SeaweedFS is an optional `storage` Compose profile and is not started by default; attachments live on the private `files-data` volume.
+- Email: leave `MAIL_HOST` empty locally (invite links are returned to the Admin); set `MAIL_*` in `.env` for SMTP, and the `prod` profile requires a real SMTP host and sender.
 
 ---
 
@@ -199,7 +200,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ### Phase 10 Local Hardening Checks
 
 ```bash
-bash infra/scripts/backup.sh                  # back up database and files to backups/<time>/
+bash infra/scripts/backup.sh                  # back up database and files to backups/<time>/ (prunes copies older than BACKUP_RETENTION_DAYS; optional BACKUP_OFFSITE_CMD)
 bash infra/scripts/restore-drill.sh           # restore the newest backup in a separate stack and compare
 bash infra/scripts/monitor.sh                 # health, disk, backup age and token scan (use --watch to repeat)
 bash infra/scripts/security-check.sh          # local security evidence (add --rate-limit to probe login limits)

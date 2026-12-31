@@ -68,24 +68,26 @@ run_checks() {
   check "api + database" "$(printf '%s' "$cfg" | grep -q '"updateRequired"' && echo 1 || echo 0)" "app-config through edge"
 
   # Container health for the services that have checks.
-  local dbh clamh apih
+  local dbh clamh apih webh
   dbh="$(container_health db)"
   check "container db" "$([ "$dbh" = "healthy" ] && echo 1 || echo 0)" "$dbh"
   clamh="$(container_health clamav)"
   check "container clamav" "$([ "$clamh" = "healthy" ] && echo 1 || echo 0)" "$clamh"
   apih="$(container_health api)"
   check "container api" "$([ "$apih" = "healthy" ] && echo 1 || echo 0)" "$apih"
+  webh="$(container_health web)"
+  check "container web" "$([ "$webh" = "healthy" ] && echo 1 || echo 0)" "$webh"
 
-  # All expected containers are running.
+  # All expected containers are running (the optional storage profile is not part of the default stack).
   local not_running=""
-  for service in db storage clamav api web; do
+  for service in db clamav api web; do
     local id state
     id="$("${COMPOSE[@]}" ps -q "$service" 2>/dev/null | head -1 || true)"
     state=""
     [ -n "$id" ] && state="$(docker inspect --format '{{.State.Status}}' "$id" 2>/dev/null || true)"
     [ "$state" = "running" ] || not_running="$not_running $service:${state:-missing}"
   done
-  check "all five services running" "$([ -z "$not_running" ] && echo 1 || echo 0)" "${not_running:-db storage clamav api web}"
+  check "all four services running" "$([ -z "$not_running" ] && echo 1 || echo 0)" "${not_running:-db clamav api web}"
 
   # Free disk space where backups are written.
   if [ "${DISK_MIN_MB}" -gt 0 ] 2>/dev/null; then

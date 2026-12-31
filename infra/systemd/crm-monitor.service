@@ -1,0 +1,14 @@
+[Unit]
+Description=CRM local health, backup-age and disk monitor
+Documentation=file:///srv/crm/docs/runbooks/monitoring-and-alerts.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/srv/crm
+# Optional file with ENV_FILE, WEB_PORT, BACKUP_DIR, ALERT_WEBHOOK_URL, BACKUP_MAX_AGE_HOURS, DISK_MIN_MB.
+EnvironmentFile=-/srv/crm/.env.monitor
+ExecStart=/usr/bin/bash /srv/crm/infra/scripts/monitor.sh

@@ -216,53 +216,53 @@ export function UsersPage() {
       ) : null}
       {error ? <p className="error-message">{error}</p> : null}
       <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Team</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {users.map((user) => (
-            <tr key={user.id}>
-              <td>{user.name}</td>
-              <td>{user.email}</td>
-              <td>{user.role}</td>
-              <td>{user.status}</td>
-              <td>{user.teamName ?? '—'}</td>
-              <td>
-                {user.status === 'DEACTIVATED' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleActivate(user);
-                    }}
-                  >
-                    Activate
-                  </button>
-                ) : null}
-                {user.status === 'ACTIVE' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDeactivating(user);
-                      setReassignTo('');
-                      setError(null);
-                    }}
-                  >
-                    Deactivate
-                  </button>
-                ) : null}
-              </td>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Team</th>
+              <th>Actions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {users.map((user) => (
+              <tr key={user.id}>
+                <td>{user.name}</td>
+                <td>{user.email}</td>
+                <td>{user.role}</td>
+                <td>{user.status}</td>
+                <td>{user.teamName ?? '—'}</td>
+                <td>
+                  {user.status === 'DEACTIVATED' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleActivate(user);
+                      }}
+                    >
+                      Activate
+                    </button>
+                  ) : null}
+                  {user.status === 'ACTIVE' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeactivating(user);
+                        setReassignTo('');
+                        setError(null);
+                      }}
+                    >
+                      Deactivate
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

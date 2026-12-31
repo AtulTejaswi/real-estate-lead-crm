@@ -5,6 +5,13 @@
 # All internal ports stay on the private "internal" network.
 name: crm-local
 
+# Bound container logs so a long-running host cannot fill its disk with json-file logs.
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:18
@@ -26,18 +33,24 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+    logging: *default-logging
+    mem_limit: 1g
     networks:
       - internal
 
-  # Object storage service available for future S3-backed attachments. The API currently stores
-  # attachment bytes on the private files-data volume (FileSystemObjectStorage) and does not call
-  # this service yet.
+  # Optional S3-compatible storage for future attachments. The API stores attachment bytes on the
+  # private files-data volume (FileSystemObjectStorage) and does not call this service yet, so it is
+  # behind an opt-in profile and does not consume memory in the default stack.
+  # Start with: docker compose --profile storage up -d
   storage:
     image: chrislusf/seaweedfs:4.59
     restart: unless-stopped
+    profiles: ["storage"]
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-filer"]
     volumes:
       - storage-data:/data
+    logging: *default-logging
+    mem_limit: 512m
     networks:
       - internal
 
@@ -55,6 +68,8 @@ services:
       timeout: 10s
       retries: 10
       start_period: 120s
+    logging: *default-logging
+    mem_limit: 2g
     networks:
       - internal
 
@@ -66,6 +81,11 @@ services:
       SPRING_PROFILES_ACTIVE: local
       # Refresh sessions idle longer than this must sign in again (minutes; 0 disables).
       AUTH_REFRESH_IDLE_TIMEOUT_MINUTES: ${AUTH_REFRESH_IDLE_TIMEOUT_MINUTES:-15}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      # Public base URL used in invitation, password-reset and help links.
+      WEB_BASE_URL: ${WEB_BASE_URL:-http://localhost:8080}
+      APP_HELP_URL: ${APP_HELP_URL:-}
+      APP_SUPPORT_CONTACT: ${APP_SUPPORT_CONTACT:-}
       DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-crm}
       # Runtime login: row-level security applies to every query.
       DB_USERNAME: crm_app
@@ -73,12 +93,21 @@ services:
       # Migration login: owns the tables and runs Flyway at startup.
       DB_MIGRATION_USERNAME: ${POSTGRES_USER:-crm_owner}
       DB_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example) and pass --env-file .env}
-      STORAGE_ENDPOINT: http://storage:8333
-      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-change-me-local-only}
-      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-change-me-local-only}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
       STORAGE_DIR: /data/files
+      # Email delivery. Leave MAIL_HOST empty for local development (links are returned to the Admin).
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      MAIL_SSL: ${MAIL_SSL:-false}
+      IDEMPOTENCY_RETENTION_DAYS: ${IDEMPOTENCY_RETENTION_DAYS:-7}
+      EXPORT_RETENTION_DAYS: ${EXPORT_RETENTION_DAYS:-7}
+      IMPORT_ERROR_RETENTION_DAYS: ${IMPORT_ERROR_RETENTION_DAYS:-30}
+      RETENTION_CRON: ${RETENTION_CRON:-0 30 2 * * *}
       FILES_SIGNING_KEY: ${FILES_SIGNING_KEY:-change-me-local-only-files-signing-key}
       # Attachment bytes are encrypted at rest with AES-256-GCM (32 random bytes, base64).
       FILES_ENCRYPTION_KEY: ${FILES_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
@@ -105,6 +134,8 @@ services:
       timeout: 5s
       retries: 12
       start_period: 20s
+    logging: *default-logging
+    mem_limit: 1g
     networks:
       - internal
 
@@ -119,6 +150,14 @@ services:
       - ${WEB_NGINX_CONF:-../nginx/local-web.conf}:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging: *default-logging
+    mem_limit: 128m
     networks:
       - internal
 

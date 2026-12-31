@@ -644,46 +644,46 @@ export function LeadsPage() {
                 </p>
               ) : null}
               <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    {canManage ? <th>Select</th> : null}
-                    <th>Number</th>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>Stage</th>
-                    <th>Priority</th>
-                    <th>Assigned</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {leads.map((lead) => (
-                    <tr key={lead.id}>
-                      {canManage ? (
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${lead.name}`}
-                            checked={selectedIds.includes(lead.id)}
-                            onChange={(e) => toggleSelected(lead.id, e.target.checked)}
-                          />
-                        </td>
-                      ) : null}
-                      <td>{lead.leadNumber}</td>
-                      <td>
-                        <Link to={`/leads/${lead.id}`}>{lead.name}</Link>
-                      </td>
-                      <td>
-                        {lead.phone}
-                        {lead.doNotContact ? ' (do not contact)' : ''}
-                      </td>
-                      <td>{lead.stage.name}</td>
-                      <td>{lead.priority}</td>
-                      <td>{lead.assignedUser?.name ?? 'Unassigned'}</td>
+                <table>
+                  <thead>
+                    <tr>
+                      {canManage ? <th>Select</th> : null}
+                      <th>Number</th>
+                      <th>Name</th>
+                      <th>Phone</th>
+                      <th>Stage</th>
+                      <th>Priority</th>
+                      <th>Assigned</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {leads.map((lead) => (
+                      <tr key={lead.id}>
+                        {canManage ? (
+                          <td>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${lead.name}`}
+                              checked={selectedIds.includes(lead.id)}
+                              onChange={(e) => toggleSelected(lead.id, e.target.checked)}
+                            />
+                          </td>
+                        ) : null}
+                        <td>{lead.leadNumber}</td>
+                        <td>
+                          <Link to={`/leads/${lead.id}`}>{lead.name}</Link>
+                        </td>
+                        <td>
+                          {lead.phone}
+                          {lead.doNotContact ? ' (do not contact)' : ''}
+                        </td>
+                        <td>{lead.stage.name}</td>
+                        <td>{lead.priority}</td>
+                        <td>{lead.assignedUser?.name ?? 'Unassigned'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </>
           ) : null}

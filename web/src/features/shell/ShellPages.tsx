@@ -182,49 +182,49 @@ export function PropertiesPage() {
       {!loading && properties.length === 0 ? <p>No properties yet.</p> : null}
       {properties.length > 0 ? (
         <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Location</th>
-              <th>Price range</th>
-              <th>Linked leads</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {properties.map((property) => (
-              <tr key={property.id}>
-                <td>
-                  <Link to={`/properties/${property.id}`}>{property.name}</Link>
-                </td>
-                <td>{property.propertyType?.name ?? '—'}</td>
-                <td>{property.status}</td>
-                <td>{property.location ?? ''}</td>
-                <td>
-                  {property.priceMin ?? ''} {property.priceMax ? `– ${property.priceMax}` : ''}{' '}
-                  {property.currency}
-                </td>
-                <td>{property.linkedLeads?.length ?? 0}</td>
-                <td>
-                  {!property.archivedAt ? (
-                    <button
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleArchive(property)}
-                    >
-                      Archive
-                    </button>
-                  ) : (
-                    'Archived'
-                  )}
-                </td>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Location</th>
+                <th>Price range</th>
+                <th>Linked leads</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {properties.map((property) => (
+                <tr key={property.id}>
+                  <td>
+                    <Link to={`/properties/${property.id}`}>{property.name}</Link>
+                  </td>
+                  <td>{property.propertyType?.name ?? '—'}</td>
+                  <td>{property.status}</td>
+                  <td>{property.location ?? ''}</td>
+                  <td>
+                    {property.priceMin ?? ''} {property.priceMax ? `– ${property.priceMax}` : ''}{' '}
+                    {property.currency}
+                  </td>
+                  <td>{property.linkedLeads?.length ?? 0}</td>
+                  <td>
+                    {!property.archivedAt ? (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleArchive(property)}
+                      >
+                        Archive
+                      </button>
+                    ) : (
+                      'Archived'
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
     </section>

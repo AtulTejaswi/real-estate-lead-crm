@@ -1,4 +1,6 @@
 dist
 package-lock.json
+playwright-report
 src/api/generated
 src/styles/generated
+test-results

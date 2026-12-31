@@ -87,33 +87,33 @@ export function AuditLogPage() {
       {error ? <p className="error-message">{error}</p> : null}
 
       <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>When</th>
-            <th>Actor</th>
-            <th>Action</th>
-            <th>Entity</th>
-            <th>Details</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((event) => (
-            <tr key={event.id}>
-              <td>{event.occurredAt}</td>
-              <td>
-                {event.actor.name} ({event.actor.type})
-              </td>
-              <td>{event.action}</td>
-              <td>
-                {event.entityType ?? '—'}
-                {event.entityId ? ` ${event.entityId}` : ''}
-              </td>
-              <td>{JSON.stringify(event.details)}</td>
+        <table>
+          <thead>
+            <tr>
+              <th>When</th>
+              <th>Actor</th>
+              <th>Action</th>
+              <th>Entity</th>
+              <th>Details</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((event) => (
+              <tr key={event.id}>
+                <td>{event.occurredAt}</td>
+                <td>
+                  {event.actor.name} ({event.actor.type})
+                </td>
+                <td>{event.action}</td>
+                <td>
+                  {event.entityType ?? '—'}
+                  {event.entityId ? ` ${event.entityId}` : ''}
+                </td>
+                <td>{JSON.stringify(event.details)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       {nextCursor ? (

@@ -68,6 +68,20 @@ crm:
     signing-key: ${FILES_SIGNING_KEY:integration-test-files-signing-key-32-bytes!}
     download-ttl-seconds: 900
     max-size-bytes: 20971520
+  mail:
+    # Leave host blank for local development (links are returned to the Admin instead of emailed).
+    # The prod profile refuses to start without an SMTP host and sender address.
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    from: ${MAIL_FROM:}
+    starttls: ${MAIL_STARTTLS:true}
+    ssl: ${MAIL_SSL:false}
+    timeout-ms: ${MAIL_TIMEOUT_MS:10000}
+  idempotency:
+    # Idempotency responses are only needed for client retries; the daily retention job removes older rows.
+    retention-days: ${IDEMPOTENCY_RETENTION_DAYS:7}
   app-config:
     update-message: ${APP_UPDATE_MESSAGE:A newer version of the app is required. Please update to continue.}
     help-url: ${APP_HELP_URL:}

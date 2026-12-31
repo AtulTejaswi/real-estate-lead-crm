@@ -29,6 +29,40 @@ function formatMinutes(value: number | null): string {
   return `${value.toFixed(1)} min`;
 }
 
+interface BarRow {
+  key: string;
+  name: string;
+  value: number;
+  detail?: string;
+}
+
+/** Visual companion to the report tables; hidden from assistive tech because the tables carry the data. */
+function BarChart({ rows }: { rows: BarRow[] }) {
+  if (rows.length === 0) {
+    return null;
+  }
+  const max = Math.max(1, ...rows.map((row) => row.value));
+  return (
+    <div className="report-chart" aria-hidden="true">
+      {rows.map((row) => (
+        <div className="report-chart-row" key={row.key}>
+          <span className="report-chart-label">{row.name}</span>
+          <span className="report-chart-track">
+            <span
+              className="report-chart-bar"
+              style={{ width: `${Math.round((row.value / max) * 100)}%` }}
+            />
+          </span>
+          <span className="report-chart-value">
+            {row.value}
+            {row.detail ? ` · ${row.detail}` : ''}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ReportsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -169,25 +203,32 @@ export function ReportsPage() {
       {byStage ? (
         <>
           <h2>Leads by stage</h2>
+          <BarChart
+            rows={byStage.items.map((row) => ({
+              key: row.stageId,
+              name: row.stageName,
+              value: row.leadCount,
+            }))}
+          />
           <div className="table-scroll">
-          <table aria-label="Leads by stage">
-            <thead>
-              <tr>
-                <th>Stage</th>
-                <th>Category</th>
-                <th>Leads</th>
-              </tr>
-            </thead>
-            <tbody>
-              {byStage.items.map((row) => (
-                <tr key={row.stageId}>
-                  <td>{row.stageName}</td>
-                  <td>{row.category}</td>
-                  <td>{row.leadCount}</td>
+            <table aria-label="Leads by stage">
+              <thead>
+                <tr>
+                  <th>Stage</th>
+                  <th>Category</th>
+                  <th>Leads</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {byStage.items.map((row) => (
+                  <tr key={row.stageId}>
+                    <td>{row.stageName}</td>
+                    <td>{row.category}</td>
+                    <td>{row.leadCount}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       ) : null}
@@ -195,29 +236,37 @@ export function ReportsPage() {
       {bySource ? (
         <>
           <h2>Leads by source</h2>
+          <BarChart
+            rows={bySource.items.map((row) => ({
+              key: row.sourceId ?? 'none',
+              name: row.sourceName,
+              value: row.newLeads,
+              detail: `${row.conversions} won`,
+            }))}
+          />
           <div className="table-scroll">
-          <table aria-label="Leads by source">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>New leads</th>
-                <th>Conversions</th>
-                <th>Lost</th>
-                <th>Conversion rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bySource.items.map((row) => (
-                <tr key={row.sourceId ?? 'none'}>
-                  <td>{row.sourceName}</td>
-                  <td>{row.newLeads}</td>
-                  <td>{row.conversions}</td>
-                  <td>{row.lost}</td>
-                  <td>{formatRate(row.conversionRate)}</td>
+            <table aria-label="Leads by source">
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>New leads</th>
+                  <th>Conversions</th>
+                  <th>Lost</th>
+                  <th>Conversion rate</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {bySource.items.map((row) => (
+                  <tr key={row.sourceId ?? 'none'}>
+                    <td>{row.sourceName}</td>
+                    <td>{row.newLeads}</td>
+                    <td>{row.conversions}</td>
+                    <td>{row.lost}</td>
+                    <td>{formatRate(row.conversionRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       ) : null}
@@ -225,29 +274,37 @@ export function ReportsPage() {
       {trend ? (
         <>
           <h2>Monthly trend</h2>
+          <BarChart
+            rows={trend.points.map((point) => ({
+              key: point.month,
+              name: point.month,
+              value: point.newLeads,
+              detail: `${point.conversions} won`,
+            }))}
+          />
           <div className="table-scroll">
-          <table aria-label="Monthly trend">
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th>New leads</th>
-                <th>Conversions</th>
-                <th>Lost</th>
-                <th>Conversion rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trend.points.map((point) => (
-                <tr key={point.month}>
-                  <td>{point.month}</td>
-                  <td>{point.newLeads}</td>
-                  <td>{point.conversions}</td>
-                  <td>{point.lost}</td>
-                  <td>{formatRate(point.conversionRate)}</td>
+            <table aria-label="Monthly trend">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>New leads</th>
+                  <th>Conversions</th>
+                  <th>Lost</th>
+                  <th>Conversion rate</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {trend.points.map((point) => (
+                  <tr key={point.month}>
+                    <td>{point.month}</td>
+                    <td>{point.newLeads}</td>
+                    <td>{point.conversions}</td>
+                    <td>{point.lost}</td>
+                    <td>{formatRate(point.conversionRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       ) : null}
@@ -256,26 +313,26 @@ export function ReportsPage() {
         <>
           <h2>Conversion cohorts</h2>
           <div className="table-scroll">
-          <table aria-label="Conversion cohorts">
-            <thead>
-              <tr>
-                <th>Month created</th>
-                <th>Created</th>
-                <th>Won</th>
-                <th>Conversion rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {conversion.cohorts.map((cohort) => (
-                <tr key={cohort.month}>
-                  <td>{cohort.month}</td>
-                  <td>{cohort.created}</td>
-                  <td>{cohort.won}</td>
-                  <td>{formatRate(cohort.conversionRate)}</td>
+            <table aria-label="Conversion cohorts">
+              <thead>
+                <tr>
+                  <th>Month created</th>
+                  <th>Created</th>
+                  <th>Won</th>
+                  <th>Conversion rate</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {conversion.cohorts.map((cohort) => (
+                  <tr key={cohort.month}>
+                    <td>{cohort.month}</td>
+                    <td>{cohort.created}</td>
+                    <td>{cohort.won}</td>
+                    <td>{formatRate(cohort.conversionRate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       ) : null}
@@ -284,34 +341,34 @@ export function ReportsPage() {
       {agentsForbidden ? <p>Agent performance is available to Admins and Managers.</p> : null}
       {agents ? (
         <div className="table-scroll">
-        <table aria-label="Agent performance">
-          <thead>
-            <tr>
-              <th>Agent</th>
-              <th>Active leads</th>
-              <th>New leads</th>
-              <th>Follow-ups completed</th>
-              <th>Follow-up discipline</th>
-              <th>Visits completed</th>
-              <th>Conversions</th>
-              <th>First response (median)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {agents.items.map((row) => (
-              <tr key={row.userId}>
-                <td>{row.name}</td>
-                <td>{row.activeLeads}</td>
-                <td>{row.newLeads}</td>
-                <td>{row.followUpsCompleted}</td>
-                <td>{formatRate(row.followUpDisciplineRate)}</td>
-                <td>{row.visitsCompleted}</td>
-                <td>{row.conversions}</td>
-                <td>{formatMinutes(row.firstResponseMinutesMedian)}</td>
+          <table aria-label="Agent performance">
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th>Active leads</th>
+                <th>New leads</th>
+                <th>Follow-ups completed</th>
+                <th>Follow-up discipline</th>
+                <th>Visits completed</th>
+                <th>Conversions</th>
+                <th>First response (median)</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {agents.items.map((row) => (
+                <tr key={row.userId}>
+                  <td>{row.name}</td>
+                  <td>{row.activeLeads}</td>
+                  <td>{row.newLeads}</td>
+                  <td>{row.followUpsCompleted}</td>
+                  <td>{formatRate(row.followUpDisciplineRate)}</td>
+                  <td>{row.visitsCompleted}</td>
+                  <td>{row.conversions}</td>
+                  <td>{formatMinutes(row.firstResponseMinutesMedian)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
     </section>

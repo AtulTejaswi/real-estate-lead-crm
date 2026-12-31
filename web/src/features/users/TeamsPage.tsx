@@ -127,21 +127,21 @@ export function TeamsPage() {
       </form>
       {error ? <p className="error-message">{error}</p> : null}
       <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Members</th>
-            <th>Actions</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {teams.map((team) => (
-            <TeamRow key={team.id} team={team} onChanged={refresh} />
-          ))}
-        </tbody>
-      </table>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Members</th>
+              <th>Actions</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {teams.map((team) => (
+              <TeamRow key={team.id} team={team} onChanged={refresh} />
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   );

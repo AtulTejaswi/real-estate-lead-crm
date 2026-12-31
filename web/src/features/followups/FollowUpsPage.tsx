@@ -264,73 +264,73 @@ export function FollowUpsPage() {
       ) : null}
       {tasks.length > 0 ? (
         <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Lead</th>
-              <th>Type</th>
-              <th>Due</th>
-              <th>Status</th>
-              <th>Assignee</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.map((task) => (
-              <tr key={task.id}>
-                <td>
-                  <Link to={`/leads/${task.lead.id}`}>
-                    {task.lead.leadNumber} {task.lead.name}
-                  </Link>
-                </td>
-                <td>{task.type}</td>
-                <td>{new Date(task.dueAt).toLocaleString()}</td>
-                <td>
-                  {task.status}
-                  {task.outcome ? `: ${task.outcome}` : ''}
-                  {task.cancelledReason ? `: ${task.cancelledReason}` : ''}
-                </td>
-                <td>{task.assignee.name}</td>
-                <td className="action-row">
-                  {task.status === 'OPEN' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAction({ task, kind: 'complete' });
-                          setError(null);
-                          setStatus(null);
-                        }}
-                      >
-                        Complete
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAction({ task, kind: 'reschedule' });
-                          setError(null);
-                          setStatus(null);
-                        }}
-                      >
-                        Reschedule
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAction({ task, kind: 'cancel' });
-                          setError(null);
-                          setStatus(null);
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  ) : null}
-                </td>
+          <table>
+            <thead>
+              <tr>
+                <th>Lead</th>
+                <th>Type</th>
+                <th>Due</th>
+                <th>Status</th>
+                <th>Assignee</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {tasks.map((task) => (
+                <tr key={task.id}>
+                  <td>
+                    <Link to={`/leads/${task.lead.id}`}>
+                      {task.lead.leadNumber} {task.lead.name}
+                    </Link>
+                  </td>
+                  <td>{task.type}</td>
+                  <td>{new Date(task.dueAt).toLocaleString()}</td>
+                  <td>
+                    {task.status}
+                    {task.outcome ? `: ${task.outcome}` : ''}
+                    {task.cancelledReason ? `: ${task.cancelledReason}` : ''}
+                  </td>
+                  <td>{task.assignee.name}</td>
+                  <td className="action-row">
+                    {task.status === 'OPEN' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAction({ task, kind: 'complete' });
+                            setError(null);
+                            setStatus(null);
+                          }}
+                        >
+                          Complete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAction({ task, kind: 'reschedule' });
+                            setError(null);
+                            setStatus(null);
+                          }}
+                        >
+                          Reschedule
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAction({ task, kind: 'cancel' });
+                            setError(null);
+                            setStatus(null);
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       ) : null}
 

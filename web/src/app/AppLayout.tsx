@@ -151,7 +151,9 @@ export function AppLayout() {
       lastActivity = Date.now();
     };
     const events = ['mousedown', 'keydown', 'touchstart', 'scroll', 'pointermove'] as const;
-    events.forEach((eventName) => window.addEventListener(eventName, markActive, { passive: true }));
+    events.forEach((eventName) =>
+      window.addEventListener(eventName, markActive, { passive: true }),
+    );
     const timer = window.setInterval(() => {
       if (shouldSignOutForIdle(lastActivity, Date.now())) {
         window.clearInterval(timer);
@@ -195,8 +197,9 @@ export function AppLayout() {
   const currentItem =
     [...NAV_ITEMS]
       .sort((a, b) => b.to.length - a.to.length)
-      .find((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)) ??
-    null;
+      .find(
+        (item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
+      ) ?? null;
   const currentTitle = currentItem?.label ?? 'Workspace';
   const displayName = me?.name?.trim() || 'Your workspace';
   const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : 'Member';

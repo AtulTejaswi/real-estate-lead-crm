@@ -32,18 +32,26 @@ Caddy listens on 80 and 443, gets a certificate and proxies to `127.0.0.1:8080`.
 Copy `.env.example` to `.env.staging` on the server (never commit it) and set:
 
 ```dotenv
-# Database and storage (use real random values)
+# Database (use real random values)
 POSTGRES_PASSWORD=<random>
 CRM_APP_DB_PASSWORD=<random>
 CRM_PLATFORM_DB_PASSWORD=<random>
-STORAGE_ACCESS_KEY=<random>
-STORAGE_SECRET_KEY=<random>
+
+# Account email (SMTP provider). The prod profile refuses to start without MAIL_HOST and MAIL_FROM.
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=
+MAIL_PASSWORD=
+MAIL_FROM=no-reply@crm-staging.example.com
+MAIL_STARTTLS=true
+MAIL_SSL=false
 
 # Auth and file signing (openssl rand -base64 48)
 AUTH_JWT_SECRET=<random>
 FILES_SIGNING_KEY=<random>
 # Refresh sessions idle longer than this must sign in again (minutes; 0 disables).
 AUTH_REFRESH_IDLE_TIMEOUT_MINUTES=15
+AUTH_COOKIE_SECURE=true
 
 # Attachment encryption at rest: 32 random bytes, base64 (openssl rand -base64 32)
 FILES_ENCRYPTION_KEY=<base64 32 bytes>
@@ -61,7 +69,7 @@ APP_SUPPORT_CONTACT=support@example.com
 WEB_PORT=8080
 ```
 
-Check that `.env.staging` is ignored by Git and readable only by the deploy user (`chmod 600 .env.staging`). The API refuses to start with the local example secrets in the `prod` profile. Keep `FILES_ENCRYPTION_KEY` and the backup passphrase in the host secret store: without the key the encrypted attachment files cannot be read.
+Check that `.env.staging` is ignored by Git and readable only by the deploy user (`chmod 600 .env.staging`). The API refuses to start with the local example secrets, a missing SMTP host/sender, or a non-HTTPS base URL in the `prod` profile. Keep `FILES_ENCRYPTION_KEY`, the SMTP password and the backup passphrase in the host secret store: without the key the encrypted attachment files cannot be read.
 
 ## 4. Start the stack
 
@@ -93,7 +101,7 @@ bash infra/scripts/staging-check.sh https://crm-staging.example.com
 
 This checks HTTPS health, API through the edge, actuator 404, HSTS and security headers, no version banner, HTTP to HTTPS redirect and certificate expiry.
 
-Then:
+Then verify email delivery (invite a test user or use Forgot password on a test account and check the inbox), install the sample `infra/systemd/crm-backup.*` and `crm-monitor.*` timers (`docs/runbooks/backup-and-restore.md`), and run:
 
 ```bash
 # Container health and resource use

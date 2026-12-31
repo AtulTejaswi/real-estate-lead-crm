@@ -24,12 +24,21 @@ public class ProductionSecurityGuard {
             @Value("${crm.auth.mfa-encryption-key}") String mfaKey,
             @Value("${crm.files.encryption-key}") String filesKey,
             @Value("${crm.files.scanner:clamav}") String scanner,
-            @Value("${crm.auth.web-base-url}") String webBaseUrl) {
-        validate(jwtSecret, signingKey, mfaKey, filesKey, scanner, webBaseUrl);
+            @Value("${crm.auth.web-base-url}") String webBaseUrl,
+            @Value("${crm.mail.host:}") String mailHost,
+            @Value("${crm.mail.from:}") String mailFrom) {
+        validate(jwtSecret, signingKey, mfaKey, filesKey, scanner, webBaseUrl, mailHost, mailFrom);
     }
 
     static void validate(
-            String jwtSecret, String signingKey, String mfaKey, String filesKey, String scanner, String webBaseUrl) {
+            String jwtSecret,
+            String signingKey,
+            String mfaKey,
+            String filesKey,
+            String scanner,
+            String webBaseUrl,
+            String mailHost,
+            String mailFrom) {
         requireStrongSecret("crm.auth.jwt-secret (AUTH_JWT_SECRET)", jwtSecret, DEFAULT_JWT_SECRET, 32);
         requireStrongSecret("crm.files.signing-key (FILES_SIGNING_KEY)", signingKey, DEFAULT_SIGNING_KEY, 32);
         requireBase64Key("crm.auth.mfa-encryption-key (MFA_ENCRYPTION_KEY)", mfaKey, DEFAULT_MFA_KEY);
@@ -39,6 +48,13 @@ public class ProductionSecurityGuard {
         }
         if (webBaseUrl == null || !webBaseUrl.strip().startsWith("https://")) {
             throw new IllegalStateException("crm.auth.web-base-url (WEB_BASE_URL) must use https in production.");
+        }
+        if (mailHost == null || mailHost.isBlank() || mailHost.contains("change-me")) {
+            throw new IllegalStateException(
+                    "crm.mail.host (MAIL_HOST) must be configured in production so account emails are delivered.");
+        }
+        if (mailFrom == null || !mailFrom.contains("@") || mailFrom.contains("change-me")) {
+            throw new IllegalStateException("crm.mail.from (MAIL_FROM) must be a real sender address in production.");
         }
     }
 

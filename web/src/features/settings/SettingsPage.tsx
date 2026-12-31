@@ -404,28 +404,28 @@ export function SettingsPage() {
             Showing {requests.length} of {requestTotal} requests.
           </p>
           <div className="table-scroll">
-          <table aria-label="Privacy requests">
-            <thead>
-              <tr>
-                <th>Subject</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>New status</th>
-                <th>Outcome</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((request) => (
-                <PrivacyRequestRow
-                  key={request.id}
-                  request={request}
-                  onUpdated={handleRequestUpdated}
-                  onError={setError}
-                />
-              ))}
-            </tbody>
-          </table>
+            <table aria-label="Privacy requests">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>New status</th>
+                  <th>Outcome</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {requests.map((request) => (
+                  <PrivacyRequestRow
+                    key={request.id}
+                    request={request}
+                    onUpdated={handleRequestUpdated}
+                    onError={setError}
+                  />
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       ) : null}

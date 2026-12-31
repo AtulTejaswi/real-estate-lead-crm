@@ -3,6 +3,20 @@
 Format follows Keep a Changelog. Dates are ISO-8601. No application code has been released.
 
 ## [Unreleased] - Phase 10: Hardening (started, local part)
+### Added (2026-12-31, launch blockers)
+- SMTP email sender (`spring-boot-starter-mail`) for invitations and password resets, selected when `MAIL_HOST` is set; local dev falls back to the no-op logger. The `prod` profile guard now requires `MAIL_HOST` and `MAIL_FROM`.
+- Web service worker (`web/public/sw.js`) for installable, offline-shell PWA behaviour; caches only the app shell and static assets, never `/api/` responses.
+- Systemd timer templates for daily backup and 5-minute monitoring, plus `infra/scripts/validate-configs.sh` wired into CI to validate all nginx configs and both Compose models.
+- Report bar charts for stage, source and monthly trend alongside the accessible tables.
+
+### Changed (2026-12-31, operations and security)
+- Nginx splits strict credential limits from a separate session-refresh/logout limit so a shared office NAT is not locked out by a few bad logins; `security-check.sh --rate-limit` verifies the split.
+- Backup script supports retention pruning (`BACKUP_RETENTION_DAYS`), an offsite copy hook (`BACKUP_OFFSITE_CMD`) and optional storage volume; monitor checks the web container healthcheck and all four default services.
+- SeaweedFS moves behind the opt-in `storage` Compose profile (API attachments use the encrypted files volume). Compose adds log rotation and memory limits; staging requires mail settings.
+- Compose passes `AUTH_COOKIE_SECURE`, `WEB_BASE_URL` and retention settings through to the API; `AuthController` honours `crm.auth.cookie-secure`.
+- Retention job takes a Postgres advisory lock to avoid overlapping runs and also expires old idempotency records.
+- Updated runbooks, `.env.example`, README and dependency register; Prettier formatting fixed across web files and Playwright artifacts ignored.
+
 ### Changed (2026-12-28, web and mobile look)
 - Design tokens: warm stone neutrals, deep forest primary, terracotta accent and cream page surface; radius, elevation, sidebar width and type styles updated. Web CSS and Flutter `tokens.dart` regenerated from `design/tokens.json`.
 - Web: redesigned sign-in landing page (dark forest brand panel + form card), dark grouped sidebar with icons, top bar with user chip and sign out, Home dashboard with stat cards, task panels, visits, notifications and quick actions. Global CSS now styles buttons, inputs, cards, tables (horizontal scroll wrapper), filters, alerts, pagination, lead board and MFA blocks. Self-hosted Fraunces + Manrope fonts in `web/public/fonts/` (OFL licence files included). `web/vite.config.ts` accepts `VITE_API_PROXY_TARGET` for local dev proxying.

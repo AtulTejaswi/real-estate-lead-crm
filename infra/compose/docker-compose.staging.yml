@@ -12,6 +12,15 @@ services:
       AUTH_COOKIE_SECURE: "true"
       AUTH_REFRESH_IDLE_TIMEOUT_MINUTES: ${AUTH_REFRESH_IDLE_TIMEOUT_MINUTES:-15}
       WEB_BASE_URL: ${STAGING_BASE_URL:?Set STAGING_BASE_URL=https://crm.example.com in .env.staging}
+      # Account email delivery (invitations, password resets). The prod profile refuses to start without it.
+      MAIL_HOST: ${MAIL_HOST:?Set MAIL_HOST in .env.staging (SMTP host from your email provider)}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM in .env.staging (verified sender address)}
+      MAIL_STARTTLS: ${MAIL_STARTTLS:-true}
+      MAIL_SSL: ${MAIL_SSL:-false}
+      IDEMPOTENCY_RETENTION_DAYS: ${IDEMPOTENCY_RETENTION_DAYS:-7}
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?Set AUTH_JWT_SECRET in .env.staging (openssl rand -base64 48)}
       FILES_SIGNING_KEY: ${FILES_SIGNING_KEY:?Set FILES_SIGNING_KEY in .env.staging (openssl rand -base64 48)}
       FILES_ENCRYPTION_KEY: ${FILES_ENCRYPTION_KEY:?Set FILES_ENCRYPTION_KEY in .env.staging (openssl rand -base64 32)}

@@ -10,8 +10,8 @@ Status: local health monitor script verified on 26 Dec 2026. Hosting, uptime mon
 |-------|------------|
 | Web edge `/healthz` | nginx answers `ok` |
 | API + database | `GET /api/v1/app-config?platform=WEB&version=0.1.0` through the edge returns the config |
-| Container db / clamav / api | Docker health status is `healthy` |
-| All five services running | db, storage, clamav, api, web are all `running` |
+| Container db / clamav / api / web | Docker health status is `healthy` |
+| All four services running | db, clamav, api, web are all `running` (the optional `storage` Compose profile is not part of the default stack) |
 | Disk space | at least `DISK_MIN_MB` (default 2048 MB) free where backups are written |
 | Recent backup | newest backup folder is at most `BACKUP_MAX_AGE_HOURS` (default 26) old |
 | API logs free of tokens | last 500 log lines contain no `eyJ...` JWT or `Bearer ...` value |
@@ -34,7 +34,7 @@ ALERT_WEBHOOK_URL='https://chat.example/hooks/abc' bash infra/scripts/monitor.sh
 BACKUP_MAX_AGE_HOURS=26 DISK_MIN_MB=2048 bash infra/scripts/monitor.sh
 ```
 
-Schedule it on Windows with Task Scheduler (`bash -lc "cd /a/Lead_Gen && bash infra/scripts/monitor.sh"`) every 5 minutes. On Linux use cron. Back up daily and let the monitor alert on a stale backup.
+Schedule it on Windows with Task Scheduler (`bash -lc "cd /a/Lead_Gen && bash infra/scripts/monitor.sh"`) every 5 minutes. On Linux use the sample `infra/systemd/crm-monitor.service` and `crm-monitor.timer` (see `docs/runbooks/backup-and-restore.md`). Back up daily with `infra/systemd/crm-backup.timer` and let the monitor alert on a stale backup.
 
 ## What to do when an alert fires
 

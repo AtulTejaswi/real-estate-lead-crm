@@ -463,6 +463,26 @@ class PrivacySettingsHttpTest {
     }
 
     @Test
+    void retentionRemovesOnlyExpiredIdempotencyRecords() {
+        ownerExecute("DELETE FROM idempotency_record WHERE organization_id = '" + ORG_ID + "'");
+        ownerExecute("""
+                INSERT INTO idempotency_record (organization_id, scope, idempotency_key, response_body, created_at)
+                VALUES
+                    ('%s', 'leads.create', 'old-key', '{}'::jsonb, now() - interval '8 days'),
+                    ('%s', 'leads.create', 'new-key', '{}'::jsonb, now() - interval '1 day')
+                """.formatted(ORG_ID, ORG_ID));
+
+        retentionService.run();
+
+        assertThat(ownerInt("SELECT count(*) FROM idempotency_record WHERE organization_id = '" + ORG_ID
+                        + "' AND idempotency_key = 'old-key'"))
+                .isZero();
+        assertThat(ownerInt("SELECT count(*) FROM idempotency_record WHERE organization_id = '" + ORG_ID
+                        + "' AND idempotency_key = 'new-key'"))
+                .isEqualTo(1);
+    }
+
+    @Test
     void appConfigGatesOldVersionsAndAccountDeletionOpensPrivacyRequest() throws Exception {
         HttpResponse<String> old = send("GET", "/api/v1/app-config?platform=ANDROID&version=0.0.9", null, null, null);
         assertThat(old.statusCode()).as(old.body()).isEqualTo(200);

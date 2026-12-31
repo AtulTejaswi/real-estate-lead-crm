@@ -108,8 +108,6 @@ POSTGRES_USER=crm_owner
 POSTGRES_PASSWORD=$(openssl rand -base64 36 | tr -d '/+=' | cut -c1-32)
 CRM_APP_DB_PASSWORD=$(openssl rand -base64 36 | tr -d '/+=' | cut -c1-32)
 CRM_PLATFORM_DB_PASSWORD=$(openssl rand -base64 36 | tr -d '/+=' | cut -c1-32)
-STORAGE_ACCESS_KEY=$(openssl rand -hex 16)
-STORAGE_SECRET_KEY=$(openssl rand -hex 24)
 AUTH_JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 FILES_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')
 MFA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr -d '\n')
@@ -119,6 +117,14 @@ STAGING_BASE_URL=https://${STAGING_HOST}
 APP_HELP_URL=https://${STAGING_HOST}/help
 APP_SUPPORT_CONTACT=${SUPPORT_EMAIL}
 WEB_PORT=8080
+# SMTP from your email provider. The prod profile refuses to start without MAIL_HOST and MAIL_FROM.
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=
+MAIL_PASSWORD=
+MAIL_FROM=no-reply@${STAGING_HOST}
+MAIL_STARTTLS=true
+MAIL_SSL=false
 EOF
 chmod 600 .env.staging
 git check-ignore .env.staging    # must print .env.staging
@@ -178,7 +184,7 @@ cd /srv/crm
 bash infra/scripts/staging-check.sh "https://${STAGING_HOST}"   # expect 0 FAIL
 ```
 
-Then sign in at `https://${STAGING_HOST}` with the Admin email and password and enrol MFA. Next: backup and restore drill (`docs/runbooks/backup-and-restore.md`), monitor (`docs/runbooks/monitoring-and-alerts.md`) and UAT (`docs/runbooks/staging-deploy.md` section 6).
+Then sign in at `https://${STAGING_HOST}` with the Admin email and password and enrol MFA. Test account email once with a real invited address or the Forgot password page on a test account (`MAIL_HOST` must be reachable). Next: schedule backups after installing the sample `infra/systemd/crm-*.service` and `crm-*.timer` units, run a backup and restore drill (`docs/runbooks/backup-and-restore.md`), monitor (`docs/runbooks/monitoring-and-alerts.md`) and UAT (`docs/runbooks/staging-deploy.md` section 6).
 
 ## What I need from you before I can start
 
@@ -186,7 +192,8 @@ Then sign in at `https://${STAGING_HOST}` with the Admin email and password and 
 |--------|---------|----------|
 | Staging hostname | `crm-staging.yourdomain.com` | DNS, Caddy, `STAGING_BASE_URL` |
 | DNS control | You add the `A` record, or I get access | Caddy certificate |
-| Server IP and provider | Ubuntu 24.04, 2 vCPU, 4 GB RAM, 40 GB disk | Host setup and checks |
+| Server IP and provider | Ubuntu 24.04, 4 vCPU, 8 GB RAM, 40 GB disk | Host setup and checks |
+| SMTP provider details | Host, port, username, password, verified sender address | Account emails (invites, password resets) |
 | How I reach the server | SSH as `deploy` with a key, or you run the list and send output | Who runs the commands |
 | Your IP for SSH allowlist (optional) | `203.0.113.10` | Firewall port 22 |
 | Repo read access on the server | Read-only deploy key or token | `git clone` / `git pull` |

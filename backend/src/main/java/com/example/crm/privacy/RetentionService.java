@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Also removes document files that are no longer needed: export CSVs after the configured
  * retention days, import source files when a job is finished, and import error files and row errors
- * after the error retention days.
+ * after the error retention days. Expired idempotency responses are removed the same way.
  */
 @Service
 public class RetentionService {
@@ -37,6 +37,7 @@ public class RetentionService {
     private final ObjectStorage storage;
     private final int exportRetentionDays;
     private final int importErrorRetentionDays;
+    private final int idempotencyRetentionDays;
 
     public RetentionService(
             JdbcTemplate jdbc,
@@ -44,18 +45,29 @@ public class RetentionService {
             AuditEventWriter auditEventWriter,
             ObjectStorage storage,
             @Value("${crm.exports.retention-days:7}") int exportRetentionDays,
-            @Value("${crm.imports.error-retention-days:30}") int importErrorRetentionDays) {
+            @Value("${crm.imports.error-retention-days:30}") int importErrorRetentionDays,
+            @Value("${crm.idempotency.retention-days:7}") int idempotencyRetentionDays) {
         this.jdbc = jdbc;
         this.erasureService = erasureService;
         this.auditEventWriter = auditEventWriter;
         this.storage = storage;
         this.exportRetentionDays = exportRetentionDays;
         this.importErrorRetentionDays = importErrorRetentionDays;
+        this.idempotencyRetentionDays = idempotencyRetentionDays;
     }
 
-    /** Runs the purge and document clean-up for every organisation. Returns the number of leads erased. */
+    /**
+     * Runs the purge and document clean-up for every organisation. Returns the number of leads erased.
+     * A transaction-scoped advisory lock skips the run when another API instance is already running it.
+     */
     @Transactional
     public int run() {
+        Boolean locked = jdbc.queryForObject(
+                "SELECT pg_try_advisory_xact_lock(hashtext(?))", Boolean.class, "crm-retention-job");
+        if (!Boolean.TRUE.equals(locked)) {
+            log.info("Retention run skipped: another instance is already running it.");
+            return 0;
+        }
         List<UUID> orgIds =
                 jdbc.query("SELECT id FROM organization ORDER BY id", (rs, rowNum) -> rs.getObject("id", UUID.class));
         int total = 0;
@@ -74,6 +86,11 @@ public class RetentionService {
                 cleanupImports(orgId);
             } catch (RuntimeException e) {
                 log.error("Import file clean-up failed for organisation {}", orgId, e);
+            }
+            try {
+                cleanupIdempotency(orgId);
+            } catch (RuntimeException e) {
+                log.error("Idempotency clean-up failed for organisation {}", orgId, e);
             }
         }
         return total;
@@ -174,6 +191,18 @@ public class RetentionService {
                     "DELETE FROM import_row_error WHERE organization_id = ? AND import_job_id = ?",
                     orgId,
                     row.get("id"));
+        }
+    }
+
+    private void cleanupIdempotency(UUID orgId) {
+        setTenant(orgId);
+        int deleted = jdbc.update(
+                "DELETE FROM idempotency_record WHERE organization_id = ?"
+                        + " AND created_at < now() - (? * interval '1 day')",
+                orgId,
+                idempotencyRetentionDays);
+        if (deleted > 0) {
+            log.info("Removed {} expired idempotency records for organisation {}", deleted, orgId);
         }
     }
 

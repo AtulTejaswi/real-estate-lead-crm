@@ -1,0 +1,18 @@
+[Unit]
+Description=CRM encrypted backup (PostgreSQL, attachments, manifest, optional offsite copy)
+Documentation=file:///srv/crm/docs/runbooks/backup-and-restore.md
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/srv/crm
+# Put ENV_FILE, BACKUP_PASSPHRASE, BACKUP_RETENTION_DAYS and BACKUP_OFFSITE_CMD in this root-only file.
+EnvironmentFile=/srv/crm/.env.backup
+ExecStart=/usr/bin/bash /srv/crm/infra/scripts/backup.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

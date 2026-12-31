@@ -34,8 +34,11 @@ all data is on the development machine only (`crm-local` Docker volumes).
   The API refuses to start with local example secrets in the `prod` profile.
 - Backups: daily encrypted database dump, attachment volume and manifest, copied offsite with a
   passphrase stored apart from the backup. Run a restore drill on staging and record the time.
-- The `storage` (SeaweedFS) service in Compose is not used by the API; it can be left out of a
-  production deployment to reduce the attack surface.
+- The `storage` (SeaweedFS) service in Compose is not used by the API. It is disabled by default
+  behind the opt-in `storage` Compose profile and does not run in local, staging or production stacks.
+- Account email (invitation and password reset links) is sent through the SMTP provider configured
+  with `MAIL_HOST`, `MAIL_FROM` and `MAIL_USERNAME`/`MAIL_PASSWORD`. Add that provider to the
+  sub-processor list; the production profile refuses to start without a mail host and sender address.
 
 ## 3. What is not covered yet
 
