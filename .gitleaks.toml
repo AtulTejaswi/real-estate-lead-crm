@@ -14,3 +14,18 @@ paths = [
   '''backend/src/test/java/com/example/crm/identity/SecretCipherTest\.java''',
   '''backend/src/test/java/com/example/crm/file/AttachmentHttpTest\.java''',
 ]
+
+# The public local-development default MFA key (rejected by ProductionSecurityGuard in prod)
+# appeared in an earlier commit and a configuration-validation script. Match the exact value
+# and paths only, so real keys anywhere else are still reported.
+[[allowlists]]
+description = "Documented local placeholder MFA key rejected in production"
+targetRules = ["generic-api-key"]
+paths = [
+  '''backend/src/main/java/com/example/crm/shared/security/ProductionSecurityGuard\.java''',
+  '''infra/scripts/validate-configs\.sh''',
+]
+regexTarget = "line"
+regexes = [
+  '''MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=''',
+]

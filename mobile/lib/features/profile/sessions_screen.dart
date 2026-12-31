@@ -31,8 +31,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
       _error = null;
     });
     try {
-      final response =
-          await ref.read(dioProvider).get<List<dynamic>>('/me/sessions');
+      final response = await ref
+          .read(dioProvider)
+          .get<List<dynamic>>('/me/sessions');
       if (!mounted) return;
       setState(() {
         _sessions = (response.data ?? [])
@@ -48,8 +49,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
         _error = problem.status == 401
             ? 'Your session has expired. Sign in again.'
             : problem.detail.isNotEmpty
-                ? problem.detail
-                : 'Could not load your sessions.';
+            ? problem.detail
+            : 'Could not load your sessions.';
       });
     } catch (_) {
       if (!mounted) return;
@@ -76,9 +77,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
             .toList(growable: false);
         _revokingId = null;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Device signed out.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Device signed out.')));
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -96,11 +96,13 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     try {
       final refreshToken =
           currentRefreshToken ?? await readStoredToken(refreshTokenKey);
-      await ref.read(dioProvider).post<dynamic>(
-        '/auth/logout-all',
-        data: {'refreshToken': refreshToken},
-        options: Options(headers: {'X-Client-Type': 'mobile'}),
-      );
+      await ref
+          .read(dioProvider)
+          .post<dynamic>(
+            '/auth/logout-all',
+            data: {'refreshToken': refreshToken},
+            options: Options(headers: {'X-Client-Type': 'mobile'}),
+          );
       await clearSession();
       if (mounted) context.go('/sign-in');
     } catch (_) {
@@ -175,9 +177,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
               ElevatedButton(
                 onPressed: _signingOutAll ? null : _signOutAll,
                 child: Text(
-                  _signingOutAll
-                      ? 'Signing out…'
-                      : 'Sign out all devices',
+                  _signingOutAll ? 'Signing out…' : 'Sign out all devices',
                 ),
               ),
               const SizedBox(height: 8),
@@ -245,7 +245,8 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                   const SizedBox(height: 4),
                   Text(agent, style: detailStyle),
                 ],
-                if (ip != null && ip.isNotEmpty) Text('IP: $ip', style: detailStyle),
+                if (ip != null && ip.isNotEmpty)
+                  Text('IP: $ip', style: detailStyle),
                 Text(
                   'Last used: ${_formatTime(session['lastUsedAt'])}',
                   style: detailStyle,

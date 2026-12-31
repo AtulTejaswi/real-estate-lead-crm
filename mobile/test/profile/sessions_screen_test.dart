@@ -46,7 +46,8 @@ class _SessionsAdapter implements HttpClientAdapter {
         },
       );
     }
-    if (options.path == '/me/sessions/session-2' && options.method == 'DELETE') {
+    if (options.path == '/me/sessions/session-2' &&
+        options.method == 'DELETE') {
       deletedPaths.add(options.path);
       return ResponseBody.fromString('', 204);
     }

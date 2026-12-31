@@ -31,8 +31,8 @@ MAIL_HOST=smtp.example.com
 MAIL_FROM=no-reply@crm-staging.example.com
 AUTH_JWT_SECRET=config-validation-only-jwt-secret-not-a-real-secret-000000
 FILES_SIGNING_KEY=config-validation-only-files-signing-key-not-real-0000
-FILES_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
-MFA_ENCRYPTION_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+FILES_ENCRYPTION_KEY=config-validation-placeholder-not-secret-files-key
+MFA_ENCRYPTION_KEY=config-validation-placeholder-not-secret-mfa-key
 EOF
 docker compose --env-file "$TMP_ENV" \
   -f "$ROOT/infra/compose/docker-compose.yml" \

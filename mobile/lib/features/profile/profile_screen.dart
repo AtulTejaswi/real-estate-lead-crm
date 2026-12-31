@@ -30,21 +30,27 @@ class ProfileScreen extends ConsumerWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           leading: const Icon(Icons.lock_outline),
           title: const Text('Change password'),
-          subtitle: const Text('Update your password and sign out other devices.'),
+          subtitle: const Text(
+            'Update your password and sign out other devices.',
+          ),
           onTap: () => context.push('/change-password'),
         ),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           leading: const Icon(Icons.verified_user_outlined),
           title: const Text('Two-factor authentication'),
-          subtitle: const Text('Protect your account with an authenticator app.'),
+          subtitle: const Text(
+            'Protect your account with an authenticator app.',
+          ),
           onTap: () => context.push('/mfa-enrol'),
         ),
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           leading: const Icon(Icons.devices_outlined),
           title: const Text('Devices and sessions'),
-          subtitle: const Text('See active sessions and sign out other devices.'),
+          subtitle: const Text(
+            'See active sessions and sign out other devices.',
+          ),
           onTap: () => context.push('/sessions'),
         ),
         _sectionLabel(context, 'Support'),

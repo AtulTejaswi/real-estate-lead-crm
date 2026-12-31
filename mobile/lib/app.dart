@@ -28,7 +28,8 @@ class _CrmAppState extends State<CrmApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       _backgroundedAt ??= DateTime.now();
       return;
     }
