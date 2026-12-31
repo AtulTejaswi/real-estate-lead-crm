@@ -110,7 +110,7 @@ jobs:
         run: bash infra/scripts/run-e2e.sh
       - name: Upload Playwright traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: web/test-results/
@@ -226,7 +226,7 @@ jobs:
         run: |
           trivy fs --format cyclonedx --output sbom.cdx.json --scanners license \
             --skip-dirs web/node_modules --skip-dirs '**/.dart_tool' .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-cyclonedx
           path: sbom.cdx.json
@@ -263,7 +263,7 @@ jobs:
         run: |
           trivy image --format cyclonedx --output release-sbom/api.cdx.json "crm-release-api:${GITHUB_REF_NAME}"
           trivy image --format cyclonedx --output release-sbom/web.cdx.json "crm-release-web:${GITHUB_REF_NAME}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-sbom-${{ github.ref_name }}
           path: release-sbom/
