@@ -8,8 +8,14 @@ export interface MeResponse {
   role: string;
   teamId?: string | null;
   teamName?: string | null;
+  organization?: { id: string; name: string; slug: string; timezone: string; currency: string };
   mfaEnabled: boolean;
   mfaRequired: boolean;
+}
+
+export interface WorkspaceOption {
+  name: string;
+  slug: string;
 }
 
 export interface LoginResult {
@@ -18,11 +24,17 @@ export interface LoginResult {
   expiresAt?: string;
   accessToken?: string;
   user?: MeResponse;
+  workspaceSelectionRequired?: boolean;
+  workspaceToken?: string;
+  workspaces?: WorkspaceOption[];
 }
 
 export interface RefreshResponse {
   accessToken: string;
 }
+
+export type RefreshOutcome =
+  { status: 'ok'; accessToken: string } | { status: 'unauthorized' } | { status: 'network' };
 
 export interface MfaEnrollResponse {
   status?: 'PENDING' | 'ACTIVE';
@@ -39,6 +51,13 @@ export type EnrollMfaResult =
   | { ok: true; data: MfaEnrollResponse }
   | { ok: false; status: number; code: string; detail: string };
 
+export type AcceptSessionResult =
+  | { status: 'OK' }
+  | { status: 'MFA'; mfaToken: string }
+  | { status: 'WEAK_PASSWORD' }
+  | { status: 'INVALID_TOKEN' }
+  | { status: 'ERROR' };
+
 interface ErrorBody {
   code?: string;
   detail?: string;
@@ -46,6 +65,10 @@ interface ErrorBody {
 
 let accessToken: string | null = null;
 let csrfToken: string | null = null;
+
+const LAST_EMAIL_KEY = 'crm.lastEmail';
+const LAST_WORKSPACE_KEY = 'crm.lastWorkspace';
+const CACHE_PREFIX = 'crm.cache.';
 
 function storeCsrfToken(response: Response): void {
   const header = response.headers.get('X-CSRF-Token');
@@ -69,9 +92,9 @@ function webSessionHeaders(): Record<string, string> {
     'Content-Type': 'application/json',
     'X-Client-Type': 'web',
   };
-  const csrfToken = readCsrfToken();
-  if (csrfToken) {
-    headers['X-CSRF-Token'] = csrfToken;
+  const csrf = readCsrfToken();
+  if (csrf) {
+    headers['X-CSRF-Token'] = csrf;
   }
   return headers;
 }
@@ -84,6 +107,79 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+function readStorage(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    if (value) {
+      window.localStorage.setItem(key, value);
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage can be blocked; remembering the email is optional.
+  }
+}
+
+/** Last email used on this device. Never stores a password. */
+export function rememberedEmail(): string {
+  return readStorage(LAST_EMAIL_KEY);
+}
+
+/** Last workspace slug used on this device. */
+export function rememberedWorkspace(): string {
+  return readStorage(LAST_WORKSPACE_KEY);
+}
+
+export function rememberSignIn(email: string, workspaceSlug?: string | null): void {
+  writeStorage(LAST_EMAIL_KEY, email.trim());
+  if (workspaceSlug) {
+    writeStorage(LAST_WORKSPACE_KEY, workspaceSlug.trim());
+  }
+}
+
+export function forgetRememberedWorkspace(): void {
+  writeStorage(LAST_WORKSPACE_KEY, '');
+}
+
+/** Removes cached CRM data kept on this device. Called on sign-out. */
+export function clearLocalCrmData(): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(CACHE_PREFIX)) keys.push(key);
+    }
+    keys.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Ignore blocked storage.
+  }
+}
+
+/** Reads a cached value for a screen. The cache is cleared on sign-out. */
+export function readCache<T>(name: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_PREFIX + name);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCache<T>(name: string, value: T): void {
+  try {
+    window.localStorage.setItem(CACHE_PREFIX + name, JSON.stringify(value));
+  } catch {
+    // Cache is best effort.
+  }
+}
+
 async function readError(response: Response): Promise<{ code: string; detail: string }> {
   try {
     const body = (await response.json()) as ErrorBody;
@@ -93,26 +189,103 @@ async function readError(response: Response): Promise<{ code: string; detail: st
   }
 }
 
+function loginErrorMessage(status: number, code: string): string {
+  if (status === 401) {
+    return 'Email or password is not correct. Check both and try again.';
+  }
+  if (status === 429 || code === 'TOO_MANY_ATTEMPTS') {
+    return 'Too many sign-in attempts. Wait a few minutes and try again.';
+  }
+  if (status === 400) {
+    return 'Enter your email and password.';
+  }
+  if (status === 403) {
+    return 'This account cannot sign in right now. Contact your Admin.';
+  }
+  return 'Sign in could not be completed. Try again.';
+}
+
 export async function login(
-  organizationSlug: string,
+  organizationSlug: string | null,
   email: string,
   password: string,
 ): Promise<LoginResult> {
-  const response = await fetch(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
-    body: JSON.stringify({ organizationSlug, email, password }),
-    credentials: 'include',
-  });
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      throw new Error('Email, password or organisation is not correct.');
+  let response: Response;
+  try {
+    const body: Record<string, string> = { email, password };
+    if (organizationSlug && organizationSlug.trim()) {
+      body.organizationSlug = organizationSlug.trim();
     }
-    const error = await readError(response);
-    throw new Error(error.detail);
+    response = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
+      body: JSON.stringify(body),
+      credentials: 'include',
+    });
+  } catch {
+    throw new Error('No network connection. Check your internet and try again.');
   }
 
+  if (!response.ok) {
+    const error = await readError(response);
+    throw new Error(loginErrorMessage(response.status, error.code));
+  }
+
+  const data = (await response.json()) as {
+    mfaRequired?: boolean;
+    mfaToken?: string;
+    expiresAt?: string;
+    accessToken?: string;
+    user?: MeResponse;
+    workspaceSelectionRequired?: boolean;
+    workspaceToken?: string;
+    workspaces?: WorkspaceOption[];
+  };
+  if (data.workspaceSelectionRequired && data.workspaceToken) {
+    return {
+      mfaRequired: false,
+      workspaceSelectionRequired: true,
+      workspaceToken: data.workspaceToken,
+      expiresAt: data.expiresAt,
+      workspaces: data.workspaces ?? [],
+    };
+  }
+  if (data.mfaRequired) {
+    return { mfaRequired: true, mfaToken: data.mfaToken, expiresAt: data.expiresAt };
+  }
+  if (!data.accessToken) {
+    throw new Error('Sign in could not be completed. Try again.');
+  }
+  accessToken = data.accessToken;
+  storeCsrfToken(response);
+  rememberSignIn(email, data.user?.organization?.slug);
+  return { mfaRequired: false, accessToken: data.accessToken, user: data.user };
+}
+
+/** Second step of sign-in: pick one workspace after the password was validated. */
+export async function chooseWorkspace(
+  workspaceToken: string,
+  organizationSlug: string,
+  email: string,
+): Promise<LoginResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/auth/workspace`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
+      body: JSON.stringify({ workspaceToken, organizationSlug }),
+      credentials: 'include',
+    });
+  } catch {
+    throw new Error('No network connection. Check your internet and try again.');
+  }
+  if (!response.ok) {
+    const error = await readError(response);
+    if (response.status === 401) {
+      throw new Error('This workspace choice expired. Sign in again.');
+    }
+    throw new Error(loginErrorMessage(response.status, error.code));
+  }
   const data = (await response.json()) as {
     mfaRequired?: boolean;
     mfaToken?: string;
@@ -124,11 +297,49 @@ export async function login(
     return { mfaRequired: true, mfaToken: data.mfaToken, expiresAt: data.expiresAt };
   }
   if (!data.accessToken) {
-    throw new Error('Login failed.');
+    throw new Error('Sign in could not be completed. Try again.');
   }
   accessToken = data.accessToken;
   storeCsrfToken(response);
+  rememberSignIn(email, organizationSlug);
   return { mfaRequired: false, accessToken: data.accessToken, user: data.user };
+}
+
+/** Accept an invitation, set the password and start the session in one call. */
+export async function acceptInvitationWithSession(
+  token: string,
+  newPassword: string,
+): Promise<AcceptSessionResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/auth/invitations/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
+      body: JSON.stringify({ token, newPassword }),
+      credentials: 'include',
+    });
+  } catch {
+    return { status: 'ERROR' };
+  }
+  if (response.status === 422) return { status: 'WEAK_PASSWORD' };
+  if (response.status === 400) return { status: 'INVALID_TOKEN' };
+  if (!response.ok) return { status: 'ERROR' };
+  const data = (await response.json()) as {
+    mfaRequired?: boolean;
+    mfaToken?: string;
+    accessToken?: string;
+    user?: MeResponse;
+  };
+  if (data.mfaRequired && data.mfaToken) {
+    return { status: 'MFA', mfaToken: data.mfaToken };
+  }
+  if (!data.accessToken) return { status: 'ERROR' };
+  accessToken = data.accessToken;
+  storeCsrfToken(response);
+  if (data.user?.email) {
+    rememberSignIn(data.user.email, data.user.organization?.slug);
+  }
+  return { status: 'OK' };
 }
 
 export async function verifyMfa(
@@ -137,12 +348,17 @@ export async function verifyMfa(
   recoveryCode?: string,
 ): Promise<VerifyMfaResult> {
   const body = recoveryCode ? { mfaToken, recoveryCode } : { mfaToken, code };
-  const response = await fetch(`${API_BASE}/auth/mfa/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
-    body: JSON.stringify(body),
-    credentials: 'include',
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/auth/mfa/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Client-Type': 'web' },
+      body: JSON.stringify(body),
+      credentials: 'include',
+    });
+  } catch {
+    return { ok: false, status: 0, code: 'NETWORK', detail: 'No network connection. Try again.' };
+  }
 
   if (!response.ok) {
     const error = await readError(response);
@@ -185,28 +401,39 @@ export async function enrolMfa(
   return { ok: true, data };
 }
 
-export async function refresh(): Promise<RefreshResponse | null> {
+/**
+ * Refresh the session and report why it failed. A network failure keeps the local session;
+ * only a real "unauthorised" answer from the server ends it.
+ */
+export async function refreshSession(): Promise<RefreshOutcome> {
+  let response: Response;
   try {
-    const response = await fetch(`${API_BASE}/auth/refresh`, {
+    response = await fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
       headers: webSessionHeaders(),
       credentials: 'include',
     });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = (await response.json()) as { accessToken?: string };
-    if (!data.accessToken) {
-      return null;
-    }
-    accessToken = data.accessToken;
-    storeCsrfToken(response);
-    return { accessToken: data.accessToken };
   } catch {
-    return null;
+    return { status: 'network' };
   }
+  if (response.status === 401 || response.status === 403) {
+    return { status: 'unauthorized' };
+  }
+  if (!response.ok) {
+    return { status: 'network' };
+  }
+  const data = (await response.json()) as { accessToken?: string };
+  if (!data.accessToken) {
+    return { status: 'unauthorized' };
+  }
+  accessToken = data.accessToken;
+  storeCsrfToken(response);
+  return { status: 'ok', accessToken: data.accessToken };
+}
+
+export async function refresh(): Promise<RefreshResponse | null> {
+  const outcome = await refreshSession();
+  return outcome.status === 'ok' ? { accessToken: outcome.accessToken } : null;
 }
 
 export async function logout(): Promise<void> {
@@ -216,9 +443,12 @@ export async function logout(): Promise<void> {
       headers: webSessionHeaders(),
       credentials: 'include',
     });
+  } catch {
+    // Local sign-out still happens if the server cannot be reached.
   } finally {
     accessToken = null;
     csrfToken = null;
+    clearLocalCrmData();
   }
 }
 
@@ -234,7 +464,7 @@ export async function validateSession(): Promise<boolean> {
     });
     return response.ok;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -346,15 +576,25 @@ export async function logoutAll(): Promise<void> {
 }
 
 /** Request a password reset. Always answers 202 for known and unknown accounts. */
-export async function forgotPassword(organizationSlug: string, email: string): Promise<boolean> {
-  const response = await fetch(`${API_BASE}/auth/password/forgot`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ organizationSlug, email }),
-    credentials: 'include',
-  });
-
-  return response.status === 202;
+export async function forgotPassword(
+  organizationSlug: string | null,
+  email: string,
+): Promise<boolean> {
+  try {
+    const body: Record<string, string> = { email };
+    if (organizationSlug && organizationSlug.trim()) {
+      body.organizationSlug = organizationSlug.trim();
+    }
+    const response = await fetch(`${API_BASE}/auth/password/forgot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      credentials: 'include',
+    });
+    return response.status === 202;
+  } catch {
+    return false;
+  }
 }
 
 export type ResetPasswordResult = 'OK' | 'INVALID_TOKEN' | 'WEAK_PASSWORD' | 'ERROR';

@@ -35,7 +35,6 @@ public class AuthController {
     private static final String CSRF_COOKIE = "csrf_token";
     private static final String CSRF_HEADER = "X-CSRF-Token";
     private static final String AUTH_COOKIE_PATH = "/api/v1/auth";
-    private static final Duration REFRESH_COOKIE_MAX_AGE = Duration.ofDays(30);
 
     private final AuthService authService;
     private final JwtService jwtService;
@@ -44,6 +43,7 @@ public class AuthController {
     private final ObjectMapper objectMapper;
     private final long accessTtlMinutes;
     private final boolean cookieSecure;
+    private final Duration refreshCookieMaxAge;
 
     public AuthController(
             AuthService authService,
@@ -53,6 +53,7 @@ public class AuthController {
             ObjectMapper objectMapper,
             @Value("${crm.auth.access-token-ttl-minutes:10}") long accessTtlMinutes,
             @Value("${crm.auth.cookie-secure:true}") boolean cookieSecure) {
+            @Value("${crm.auth.refresh-token-ttl-web-days:14}") long webRefreshTtlDays) {
         this.authService = authService;
         this.jwtService = jwtService;
         this.userAdminService = userAdminService;
@@ -60,6 +61,7 @@ public class AuthController {
         this.objectMapper = objectMapper;
         this.accessTtlMinutes = accessTtlMinutes;
         this.cookieSecure = cookieSecure;
+        this.refreshCookieMaxAge = Duration.ofDays(webRefreshTtlDays);
     }
 
     @PostMapping("/api/v1/auth/login")
@@ -68,12 +70,8 @@ public class AuthController {
             @RequestHeader(value = "X-Client-Type", defaultValue = "mobile") String clientType,
             HttpServletRequest httpRequest,
             HttpServletResponse response) {
-        if (request == null
-                || isBlank(request.organizationSlug())
-                || isBlank(request.email())
-                || request.password() == null) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "organizationSlug, email and password are required.");
+        if (request == null || isBlank(request.email()) || request.password() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "email and password are required.");
         }
         AuthService.LoginResult result = authService.login(
                 request.organizationSlug(),
@@ -81,6 +79,25 @@ public class AuthController {
                 request.password(),
                 clientType,
                 httpRequest.getRemoteAddr());
+        return loginResultResponse(result, clientType, response);
+    }
+
+    @PostMapping("/api/v1/auth/workspace")
+    public ResponseEntity<String> chooseWorkspace(
+            @RequestBody(required = false) WorkspaceLoginRequest request,
+            @RequestHeader(value = "X-Client-Type", defaultValue = "mobile") String clientType,
+            HttpServletResponse response) {
+        if (request == null || isBlank(request.workspaceToken()) || isBlank(request.organizationSlug())) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "workspaceToken and organizationSlug are required.");
+        }
+        AuthService.LoginResult result =
+                authService.chooseWorkspace(request.workspaceToken(), request.organizationSlug(), clientType);
+        return loginResultResponse(result, clientType, response);
+    }
+
+    private ResponseEntity<String> loginResultResponse(
+            AuthService.LoginResult result, String clientType, HttpServletResponse response) {
         if (result == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials.");
         }
@@ -89,6 +106,14 @@ public class AuthController {
             body.put("mfaRequired", true);
             body.put("mfaToken", mfa.mfaToken());
             body.put("expiresAt", mfa.expiresAt().toString());
+            return json(HttpStatus.OK, body);
+        }
+        if (result instanceof AuthService.LoginResult.WorkspaceChoice choice) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("workspaceSelectionRequired", true);
+            body.put("workspaceToken", choice.workspaceToken());
+            body.put("expiresAt", choice.expiresAt().toString());
+            body.put("workspaces", choice.workspaces());
             return json(HttpStatus.OK, body);
         }
         return tokenResponse((AuthService.LoginResult.TokenIssued) result, "web".equals(clientType), response);
@@ -103,7 +128,7 @@ public class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "mfaToken is required.");
         }
         AuthService.LoginResult.TokenIssued token =
-                authService.verifyMfa(request.mfaToken(), request.code(), request.recoveryCode());
+                authService.verifyMfa(request.mfaToken(), request.code(), request.recoveryCode(), clientType);
         return tokenResponse(token, "web".equals(clientType), response);
     }
 
@@ -190,9 +215,8 @@ public class AuthController {
 
     @PostMapping("/api/v1/auth/password/forgot")
     public ResponseEntity<Void> forgotPassword(@RequestBody(required = false) ForgotPasswordRequest request) {
-        if (request == null || isBlank(request.organizationSlug()) || isBlank(request.email())) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "organizationSlug and email are required.");
+        if (request == null || isBlank(request.email())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "email is required.");
         }
         // Always the same response for known and unknown accounts.
         authService.forgotPassword(request.organizationSlug(), request.email());
@@ -218,21 +242,26 @@ public class AuthController {
     }
 
     @PostMapping("/api/v1/auth/invitations/accept")
-    public ResponseEntity<Void> acceptInvitation(@RequestBody(required = false) AcceptInvitationRequest request) {
+    public ResponseEntity<String> acceptInvitation(
+            @RequestBody(required = false) AcceptInvitationRequest request,
+            @RequestHeader(value = "X-Client-Type", defaultValue = "mobile") String clientType,
+            HttpServletResponse response) {
         if (request == null || isBlank(request.token()) || request.newPassword() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "token and newPassword are required.");
         }
-        return switch (userAdminService.acceptInvitation(request.token(), request.newPassword())) {
-            case OK -> ResponseEntity.noContent().build();
-            case WEAK_PASSWORD ->
-                throw new ApiException(
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        "WEAK_PASSWORD",
-                        "Password does not meet the password policy.");
-            case INVALID_TOKEN ->
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "This link is no longer valid. Request a new one.");
-        };
+        UserAdminService.AcceptOutcome outcome =
+                userAdminService.acceptInvitationOutcome(request.token(), request.newPassword());
+        if (outcome.result() == UserAdminService.AcceptResult.WEAK_PASSWORD) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "WEAK_PASSWORD", "Password does not meet the password policy.");
+        }
+        if (outcome.result() != UserAdminService.AcceptResult.OK) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "This link is no longer valid. Request a new one.");
+        }
+        AuthService.LoginResult session =
+                authService.startSessionForUser(outcome.orgId(), outcome.userId(), clientType);
+        return loginResultResponse(session, clientType, response);
     }
 
     @GetMapping("/api/v1/me")
@@ -390,7 +419,7 @@ public class AuthController {
                         .secure(cookieSecure)
                         .sameSite("Strict")
                         .path(AUTH_COOKIE_PATH)
-                        .maxAge(REFRESH_COOKIE_MAX_AGE)
+                        .maxAge(refreshCookieMaxAge)
                         .build());
         addCookie(
                 response,
@@ -399,7 +428,7 @@ public class AuthController {
                         .secure(cookieSecure)
                         .sameSite("Strict")
                         .path("/")
-                        .maxAge(REFRESH_COOKIE_MAX_AGE)
+                        .maxAge(refreshCookieMaxAge)
                         .build());
     }
 
@@ -446,6 +475,8 @@ public class AuthController {
     }
 
     public record LoginRequest(String organizationSlug, String email, String password) {}
+
+    public record WorkspaceLoginRequest(String workspaceToken, String organizationSlug) {}
 
     public record MfaVerifyRequest(String mfaToken, String code, String recoveryCode) {}
 

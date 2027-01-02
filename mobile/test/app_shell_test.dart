@@ -139,14 +139,14 @@ void main() {
     await tester.pumpWidget(_app(initialLocation: '/sign-in'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Organisation'), findsOneWidget);
+    expect(find.text('Organisation'), findsNothing);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
 
     final fields = tester
         .widgetList<TextField>(find.byType(TextField))
         .toList();
-    expect(fields, hasLength(3));
+    expect(fields, hasLength(2));
     expect(fields.where((field) => field.enabled == false), isEmpty);
 
     final button = tester.widget<ElevatedButton>(

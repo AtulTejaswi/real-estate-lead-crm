@@ -3,6 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 const String accessTokenKey = 'access_token';
 const String refreshTokenKey = 'refresh_token';
+const String lastEmailKey = 'last_email';
+const String lastWorkspaceKey = 'last_workspace';
 
 /// Web and mobile both lock a session after 15 minutes without activity.
 /// The server also rejects refresh sessions idle for this long.
@@ -99,3 +101,19 @@ Future<void> clearSession() async {
   await _deleteStorage(accessTokenKey);
   await _deleteStorage(refreshTokenKey);
 }
+
+/// Remembers the last email and workspace on this device. The password is never stored.
+Future<void> rememberSignIn(String email, {String? workspaceSlug}) async {
+  await _writeStorage(lastEmailKey, email.trim());
+  if (workspaceSlug != null && workspaceSlug.isNotEmpty) {
+    await _writeStorage(lastWorkspaceKey, workspaceSlug.trim());
+  }
+}
+
+Future<String> readLastEmail() async =>
+    (await _readStorage(lastEmailKey)) ?? '';
+
+Future<String> readLastWorkspace() async =>
+    (await _readStorage(lastWorkspaceKey)) ?? '';
+
+Future<void> forgetLastWorkspace() async => _deleteStorage(lastWorkspaceKey);

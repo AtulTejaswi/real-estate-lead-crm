@@ -84,7 +84,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Organisation'), findsOneWidget);
+    expect(find.text('Organisation'), findsNothing);
     expect(find.text('Email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
   });
@@ -184,6 +184,6 @@ void main() {
     expect(jsonDecode(jsonEncode(logoutBody)), {'refreshToken': 'refresh-1'});
     expect(currentAccessToken, isNull);
     expect(sessionSignedIn.value, isFalse);
-    expect(find.text('Organisation'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
   });
 }

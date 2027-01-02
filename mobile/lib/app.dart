@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:crm_mobile/core/router/app_router.dart';
+import 'package:crm_mobile/core/security/device_unlock.dart';
 import 'package:crm_mobile/core/theme/app_theme.dart';
 import 'package:crm_mobile/features/auth/auth_storage.dart';
 import 'package:go_router/go_router.dart';
@@ -61,6 +62,8 @@ class _CrmAppState extends State<CrmApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       routerConfig: _router,
+      builder: (context, child) =>
+          DeviceUnlock(child: child ?? const SizedBox.shrink()),
     );
   }
 }

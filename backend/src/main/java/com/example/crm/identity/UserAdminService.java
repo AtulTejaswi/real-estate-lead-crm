@@ -240,19 +240,11 @@ public class UserAdminService {
 
         UUID userId = Uuids.v7();
         try {
-            jdbc.update(
-                    """
+            jdbc.update("""
                     INSERT INTO user_account
                         (id, organization_id, email, name, status, password_hash, team_id, mfa_required, created_by)
                     VALUES (?, ?, ?, ?, 'INVITED', NULL, ?, ?, ?)
-                    """,
-                    userId,
-                    actor.orgId(),
-                    cleanEmail,
-                    cleanName,
-                    teamId,
-                    "ADMIN".equals(cleanRole),
-                    actor.userId());
+                    """, userId, actor.orgId(), cleanEmail, cleanName, teamId, false, actor.userId());
             jdbc.update(
                     "INSERT INTO user_role (organization_id, user_id, role_id) VALUES (?, ?, ?)",
                     actor.orgId(),
@@ -454,10 +446,25 @@ public class UserAdminService {
                 .orElseThrow(() -> new IllegalStateException("Deactivated user not found."));
     }
 
+    /** Result of accepting an invitation. On OK the controller starts a session for the user. */
+    public record AcceptOutcome(AcceptResult result, UUID userId, UUID orgId) {}
+
+    @Transactional
+    public AcceptOutcome acceptInvitationOutcome(String tokenValue, String newPassword) {
+        Accepted accepted = acceptInvitationInternal(tokenValue, newPassword);
+        return new AcceptOutcome(accepted.result(), accepted.userId(), accepted.orgId());
+    }
+
+    private record Accepted(AcceptResult result, UUID userId, UUID orgId) {}
+
     @Transactional
     public AcceptResult acceptInvitation(String tokenValue, String newPassword) {
+        return acceptInvitationInternal(tokenValue, newPassword).result();
+    }
+
+    private Accepted acceptInvitationInternal(String tokenValue, String newPassword) {
         if (tokenValue == null || tokenValue.isBlank()) {
-            return AcceptResult.INVALID_TOKEN;
+            return new Accepted(AcceptResult.INVALID_TOKEN, null, null);
         }
         String tokenHash = hashToken(tokenValue);
         List<TokenRow> tokens = jdbc.query(
@@ -474,22 +481,22 @@ public class UserAdminService {
                                 : null),
                 tokenHash);
         if (tokens.isEmpty()) {
-            return AcceptResult.INVALID_TOKEN;
+            return new Accepted(AcceptResult.INVALID_TOKEN, null, null);
         }
         TokenRow token = tokens.get(0);
         if (!"INVITATION".equals(token.purpose())
                 || token.usedAt() != null
                 || !token.expiresAt().isAfter(Instant.now())) {
-            return AcceptResult.INVALID_TOKEN;
+            return new Accepted(AcceptResult.INVALID_TOKEN, null, null);
         }
         if (!passwordPolicy.violations(newPassword).isEmpty()) {
-            return AcceptResult.WEAK_PASSWORD;
+            return new Accepted(AcceptResult.WEAK_PASSWORD, null, null);
         }
         setTenantContext(token.organizationId());
         int used = jdbc.update(
                 "UPDATE one_time_token SET used_at = now() WHERE id = ? AND used_at IS NULL", token.tokenId());
         if (used == 0) {
-            return AcceptResult.INVALID_TOKEN;
+            return new Accepted(AcceptResult.INVALID_TOKEN, null, null);
         }
         int activated = jdbc.update("""
                 UPDATE user_account
@@ -511,7 +518,7 @@ public class UserAdminService {
                 null,
                 traceId(),
                 Map.of()));
-        return AcceptResult.OK;
+        return new Accepted(AcceptResult.OK, token.userId(), token.organizationId());
     }
 
     private String createInvitationToken(Actor actor, UUID userId) {

@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["REPLACE_WITH_TEAM_ID.com.realestateleadcrm.app"],
+        "components": [
+          {
+            "/": "/accept-invitation",
+            "?": { "token": "?*" },
+            "comment": "Invitation links only"
+          }
+        ]
+      }
+    ]
+  }
+}

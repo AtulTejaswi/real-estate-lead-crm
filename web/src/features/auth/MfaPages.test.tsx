@@ -52,7 +52,6 @@ describe('MFA pages', () => {
     );
     renderAt('/sign-in');
 
-    await user.type(await screen.findByLabelText('Organisation'), 'acme-realty');
     await user.type(screen.getByLabelText('Email'), 'admin@acme.test');
     await user.type(screen.getByLabelText('Password'), 'secret passphrase');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));

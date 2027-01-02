@@ -83,14 +83,19 @@ describe('App shell', () => {
     expect(await screen.findByText(/No leads found/)).toBeInTheDocument();
   });
 
-  it('shows the sign-in form with enabled fields and a forgot-password link', async () => {
+  it('asks only for email and password on sign in', async () => {
+    const user = userEvent.setup();
     renderAt('/sign-in');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Organisation')).toBeEnabled();
+    expect(screen.queryByLabelText('Organisation')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toBeEnabled();
     expect(screen.getByLabelText('Password')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await user.type(screen.getByLabelText('Email'), 'owner@acme.test');
+    await user.type(screen.getByLabelText('Password'), 'a long passphrase 42');
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Show password' })).toBeEnabled();
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
       'href',
       '/forgot-password',

@@ -13,6 +13,13 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// Host for Android App Links (invitation links). Set it per build with
+// -PappLinkHost=crm.example.com or the APP_LINK_HOST environment variable.
+val appLinkHost: String =
+    (project.findProperty("appLinkHost") as String?)
+        ?: System.getenv("APP_LINK_HOST")
+        ?: "crm.example.com"
+
 val releaseRequested =
     gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 if (releaseRequested && !keystorePropertiesFile.exists()) {
@@ -38,6 +45,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLinkHost"] = appLinkHost
     }
 
     signingConfigs {

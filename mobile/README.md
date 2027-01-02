@@ -30,6 +30,23 @@ Play Console upload**; the application ID cannot change after the first upload.
   shows "This app build has no server address" on the sign-in screen. Cleartext HTTP is blocked
   (`res/xml/network_security_config.xml`, `android:usesCleartextTraffic="false"`).
 
+## Invitation links (App Links and Universal Links)
+
+Invitation links have the shape `https://<WEB_HOST>/accept-invitation?token=<token>` where the host is
+`WEB_BASE_URL` on the API.
+
+- Android: `AndroidManifest.xml` declares a verified `https` filter for `${appLinkHost}` and path
+  `/accept-invitation`, plus the fallback scheme `realestatecrm://app/accept-invitation`. Set the host
+  with `-PappLinkHost=<host>` or `APP_LINK_HOST=<host>`; the placeholder default is `crm.example.com`.
+- iOS: `Runner/Runner.entitlements` lists `applinks:<host>` (replace the placeholder host before a
+  build) and `Info.plist` registers the `realestatecrm` URL scheme.
+- If the app is not installed or the link is not verified, the web page completes the invitation.
+  The web page also has an **Open in app** link that uses the `realestatecrm://` scheme.
+
+The two files the web domain must host (`/.well-known/assetlinks.json` and
+`/.well-known/apple-app-site-association`), the fingerprints, nginx snippet and device checks are in
+[docs/runbooks/app-links.md](../docs/runbooks/app-links.md).
+
 ## Local development
 
 ```bash

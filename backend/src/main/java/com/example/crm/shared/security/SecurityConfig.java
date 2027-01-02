@@ -36,6 +36,7 @@ public class SecurityConfig {
         http.csrf(csrf -> csrf.csrfTokenRepository(csrfTokenRepository())
                         .ignoringRequestMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/workspace",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/logout-all",
@@ -69,6 +70,7 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/workspace",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/logout-all",

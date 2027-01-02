@@ -129,10 +129,14 @@ class AuthPasswordHttpTest {
     }
 
     @Test
-    void forgotRequiresOrganizationSlugAndEmail() throws Exception {
+    void forgotResolvesTheWorkspaceFromEmailWhenSlugIsOmitted() throws Exception {
         HttpResponse<String> response = post("/api/v1/auth/password/forgot", "{\"email\":\"agent@acme.test\"}", null);
-        assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(response.body()).contains("\"code\":\"VALIDATION_FAILED\"");
+        assertThat(response.statusCode()).isEqualTo(202);
+        assertThat(ownerCount("SELECT count(*) FROM one_time_token WHERE purpose = 'PASSWORD_RESET'"))
+                .isEqualTo(1);
+        HttpResponse<String> missing = post("/api/v1/auth/password/forgot", "{}", null);
+        assertThat(missing.statusCode()).isEqualTo(400);
+        assertThat(missing.body()).contains("\"code\":\"VALIDATION_FAILED\"");
     }
 
     @Test

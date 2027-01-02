@@ -73,6 +73,15 @@ This README has two parts. The first part explains what the product does today i
 - **A public account deletion page** (`/account-deletion`) explains how to ask for account and data deletion from the mobile app or by email
 - **A signed-in user can request deletion** from the mobile Help screen. The request goes to an Admin as an erasure privacy request. A user can have only one open request at a time
 
+### Sign-in, sessions and lead journey (UX upgrade)
+- **Sign in with email and password only.** `POST /api/v1/auth/login` takes an optional `organizationSlug`. When it is omitted, the server resolves the workspace from the email and password. When one email and password match more than one active workspace, the server asks the client to choose (after the password is checked) and returns only the workspaces where it matched through `POST /api/v1/auth/workspace`.
+- **Two-factor authentication is optional.** New, invited, trial and demo accounts sign in with email and password only. MFA stays available from Help > Security on web (`/mfa-enrol`) and Profile on mobile. Accounts that are explicitly set to `mfa_required` or that have an active MFA credential still get the MFA challenge.
+- **Sessions fit a working day.** Refresh sessions default to 14 days on web and 30 days on mobile (`crm.auth.refresh-token-ttl-web-days` and `crm.auth.refresh-token-ttl-mobile-days`). Rotation, revocation, one-device sign-out and all-device sign-out are unchanged. A network failure never clears a valid session; only a real 401/403 from the server does.
+- **Invitations finish in one step.** Accepting an invitation sets the password, creates the session and lands on Home. The workspace is resolved from the token, so the invited agent never types an organisation slug.
+- **Invitation links open the app.** Android App Links (`https://<host>/accept-invitation?token=...`) and iOS Universal Links are configured. The web page stays as the fallback and has an "Open in app" link. Domain files, fingerprints and build steps are in [docs/runbooks/app-links.md](docs/runbooks/app-links.md).
+- **Mobile device unlock.** The app hides its content in the app switcher and, after 5 minutes away, asks for device biometrics or PIN, pattern or password (`local_auth`). This is local device unlock, not server-side MFA. If device authentication is cancelled or unavailable, "Use password instead" falls back to the normal sign-in.
+- **Lead journey tracker.** `GET /api/v1/leads/{id}/journey` returns a read-only presentation model built from real follow-ups and site visits. Statuses (`DONE`, `CURRENT`, `UPCOMING`, `OVERDUE`, `RESCHEDULED`, `MISSED`, `CANCELLED`) are computed on the server in the organisation timezone so web and mobile agree. Lead detail shows a "Next action" tracker above the activity notes.
+
 ### Key Features
 - **One private space per business**: Every real-estate business sees only its own data
 - **Database-level separation**: PostgreSQL row-level security blocks access to another business's rows
@@ -88,7 +97,7 @@ The Playwright journeys drive the real web app in a browser against a fresh stac
 
 | Journey | What it proves |
 |---------|----------------|
-| **1** | The first Admin sets up two-factor sign-in, creates a team, invites an Agent and a Manager, and both sign in |
+| **1** | The first Admin signs in with email and password only, turns on optional MFA from Help > Security, creates a team, invites an Agent and a Manager; both accept their invitation, land on Home and the Admin signs in again with the MFA code |
 | **2** | An Agent adds a lead, gets a duplicate warning for the same phone, and schedules a follow-up |
 | **3** | The Agent completes a follow-up, schedules a site visit, records the visit outcome, converts the lead and sees the timeline |
 | **4** | The Agent marks a lead Lost with a reason, and a Manager reopens it |
@@ -170,7 +179,8 @@ DB_MIGRATION_PASSWORD=change-me-local-only \
 
 **Key endpoints:**
 - Health: `GET /actuator/health`
-- Auth: `POST /api/v1/auth/login`
+- Auth: `POST /api/v1/auth/login` (email + password; optional `organizationSlug`), `POST /api/v1/auth/workspace`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/invitations/accept` (returns a session)
+- Lead journey: `GET /api/v1/leads/{id}/journey`
 - Leads: `GET/POST /api/v1/leads`
 - Properties: `GET/POST /api/v1/properties`
 - Files: `POST /api/v1/attachments`
@@ -195,7 +205,7 @@ flutter test
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/api/v1
 ```
 
-> **Note:** Mobile checks pass locally with Flutter 3.50.4 and Dart 3.14.4: format check, `flutter analyze` (no issues) and `flutter test` (30 tests). Device, store-signing and screen-reader checks still need real devices and accounts.
+> **Note:** Mobile checks run locally with Flutter 3.50.4 and Dart 3.14.4. Device unlock (`local_auth`), App Links / Universal Links verification (needs the real web host and its two `/.well-known/` files, see [docs/runbooks/app-links.md](docs/runbooks/app-links.md)) and screen-reader checks still need a real Android or iOS device.
 
 ### Phase 10 Local Hardening Checks
 
@@ -322,6 +332,8 @@ Backend environment variables:
 | `APP_HELP_URL` | Empty | Help site link in the app config (optional) |
 | `APP_SUPPORT_CONTACT` | Empty | Support contact in the app config (optional) |
 | `RETENTION_CRON` | `0 30 2 * * *` (02:30 UTC daily) | When the retention clean-up runs (optional) |
+| `CRM_AUTH_REFRESHTOKENTTLWEBDAYS` | `14` | Web refresh session lifetime in days (`crm.auth.refresh-token-ttl-web-days`) |
+| `CRM_AUTH_REFRESHTOKENTTLMOBILEDAYS` | `30` | Mobile refresh session lifetime in days (`crm.auth.refresh-token-ttl-mobile-days`) |
 
 ---
 

@@ -4,7 +4,6 @@ import { totp } from './totp';
 
 test.describe.configure({ mode: 'serial' });
 
-const ORG_SLUG = process.env.E2E_ORG_SLUG ?? 'e2e-realty';
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'admin@acme-e2e.com';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'E2E-Admin-Passphrase-2026!';
 const AGENT_PASSWORD = 'Agent-Passphrase-2026!';
@@ -15,7 +14,7 @@ let agentEmail = '';
 let managerEmail = '';
 
 async function signIn(page: Page, email: string, password: string) {
-  await page.getByLabel('Organisation').fill(ORG_SLUG);
+  // Normal sign-in asks for email and password only.
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -114,17 +113,14 @@ async function inviteUser(
 }
 
 async function activateAndSignIn(page: Page, activationLink: string, email: string) {
+  void email;
   const url = new URL(activationLink);
   await page.goto(`${url.pathname}${url.search}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Activate account' })).toBeVisible();
   await page.getByLabel('New password').fill(AGENT_PASSWORD);
   await page.getByLabel('Confirm password').fill(AGENT_PASSWORD);
+  // Accepting the invitation sets the password, starts the session and lands on Home.
   await page.getByRole('button', { name: 'Activate account' }).click();
-  await expect(page.getByRole('status')).toHaveText(
-    'Account activated. Sign in with your new password.',
-  );
-  await page.getByRole('link', { name: 'Go to sign in' }).click();
-  await signIn(page, email, AGENT_PASSWORD);
   await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
 }
 
@@ -140,7 +136,12 @@ test('journey 1: first Admin enrols MFA, configures a team, invites users and th
   await expect(page).toHaveURL(/\/sign-in$/);
   await signIn(page, ADMIN_EMAIL, ADMIN_PASSWORD);
 
-  // First run: the Admin must enrol MFA before other pages are available.
+  // First run: password only. No forced MFA screen for a new Admin.
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+
+  // Optional MFA stays available and still works: turn it on from Help > Security.
+  await goTo(page, 'Help');
+  await page.getByRole('link', { name: 'Set up two-factor authentication' }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Set up two-factor authentication' }),
   ).toBeVisible();

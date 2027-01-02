@@ -73,6 +73,12 @@ export function HelpPage() {
         <p role="status">Loading help details…</p>
       ) : null}
 
+      <h2>Security</h2>
+      <p>
+        Two-factor authentication is optional. You can turn it on for your account with an
+        authenticator app. <Link to="/mfa-enrol">Set up two-factor authentication</Link>
+      </p>
+
       <h2>Your data</h2>
       <p>
         You can ask for your account to be deleted. Read{' '}

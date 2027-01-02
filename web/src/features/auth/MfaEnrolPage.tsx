@@ -57,7 +57,10 @@ export function MfaEnrolPage() {
   return (
     <section className="page mfa-enrol-page">
       <h1>Set up two-factor authentication</h1>
-      <p>Admin accounts must use an authenticator app before they can open other pages.</p>
+      <p>
+        Two-factor authentication is optional. Add an authenticator app to ask for a code at each
+        sign-in.
+      </p>
 
       {step === 'password' && (
         <form

@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import {
+  clearLocalCrmData,
   getAccessToken,
   getMe,
   logout,
-  refresh,
+  refreshSession,
   setAccessToken,
   shouldSignOutForIdle,
   validateSession,
@@ -103,6 +104,8 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [readyPath, setReadyPath] = useState<string | null>(null);
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
     if (PUBLIC_PATHS.has(location.pathname)) {
@@ -110,20 +113,26 @@ export function AppLayout() {
     }
     let cancelled = false;
     const ensureSession = async () => {
-      let valid: boolean;
       if (getAccessToken()) {
-        valid = await validateSession();
-        if (!valid) {
-          setAccessToken(null);
+        const valid = await validateSession();
+        if (cancelled) return;
+        if (valid) {
+          // The session is still valid. A network loss never signs the user out.
+          setReadyPath(location.pathname);
+          return;
         }
-      } else {
-        valid = (await refresh()) !== null;
+        setAccessToken(null);
       }
+      const outcome = await refreshSession();
       if (cancelled) {
         return;
       }
-      if (valid) {
+      if (outcome.status === 'ok') {
+        setOffline(false);
         setReadyPath(location.pathname);
+      } else if (outcome.status === 'network') {
+        // Keep the session and any cached data; show an offline state instead of the login page.
+        setOffline(true);
       } else {
         void navigate('/sign-in', { replace: true });
       }
@@ -132,7 +141,21 @@ export function AppLayout() {
     return () => {
       cancelled = true;
     };
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, retryKey]);
+
+  useEffect(() => {
+    const goOnline = () => {
+      setOffline(false);
+      setRetryKey((n) => n + 1);
+    };
+    const goOffline = () => setOffline(true);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+    };
+  }, []);
 
   useEffect(() => {
     if (PUBLIC_PATHS.has(location.pathname)) {
@@ -222,10 +245,34 @@ export function AppLayout() {
     month: 'short',
   });
 
+  if (!isReady && offline) {
+    return (
+      <div className="public-shell">
+        <main id="main" className="public-main" tabIndex={-1}>
+          <section className="page offline-page" aria-labelledby="offline-title">
+            <h1 id="offline-title">You are offline</h1>
+            <p>
+              Your session is still open. Check your internet connection. The page will open when
+              you are back online.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setRetryKey((n) => n + 1)}
+            >
+              Try again
+            </button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   const handleSignOut = async () => {
     try {
       await logout();
     } finally {
+      clearLocalCrmData();
       void navigate('/sign-in', { replace: true });
     }
   };
@@ -311,6 +358,11 @@ export function AppLayout() {
               </button>
             </div>
           </header>
+          {offline ? (
+            <p className="offline-banner" role="status">
+              You are offline. Showing saved data. Actions will fail until you are back online.
+            </p>
+          ) : null}
           <main id="main" className="app-main" tabIndex={-1}>
             {isReady ? (
               <RouteBoundary resetKey={location.pathname}>

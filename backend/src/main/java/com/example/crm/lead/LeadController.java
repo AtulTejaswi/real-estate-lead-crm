@@ -26,11 +26,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class LeadController {
 
     private final LeadService leadService;
+    private final LeadJourneyService leadJourneyService;
     private final JwtService jwtService;
 
-    public LeadController(LeadService leadService, JwtService jwtService) {
+    public LeadController(LeadService leadService, LeadJourneyService leadJourneyService, JwtService jwtService) {
         this.leadService = leadService;
+        this.leadJourneyService = leadJourneyService;
         this.jwtService = jwtService;
+    }
+
+    @GetMapping("/{id}/journey")
+    public LeadJourneyService.Journey journey(
+            @RequestHeader("Authorization") String authHeader, @PathVariable("id") UUID id) {
+        Jwt jwt = decode(authHeader);
+        return leadJourneyService.journey(jwtService.getOrgId(jwt), jwtService.getUserId(jwt), id);
     }
 
     @GetMapping

@@ -1,4 +1,5 @@
 import 'package:crm_mobile/core/api/api_client.dart';
+import 'package:crm_mobile/features/leads/lead_journey_panel.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,7 @@ class LeadDetailScreen extends ConsumerStatefulWidget {
 class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
   Map<String, dynamic>? _lead;
   List<Map<String, dynamic>> _activities = const [];
+  Map<String, dynamic>? _journey;
   bool _loading = true;
   bool _logging = false;
   String? _error;
@@ -40,10 +42,21 @@ class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
       final items = rawItems is List
           ? rawItems.whereType<Map<String, dynamic>>().toList(growable: false)
           : const <Map<String, dynamic>>[];
+      Map<String, dynamic>? journey;
+      try {
+        final journeyResponse = await dio.get<Map<String, dynamic>>(
+          '/leads/${widget.leadId}/journey',
+        );
+        journey = journeyResponse.data;
+      } catch (_) {
+        // The journey is a presentation model; keep the lead usable if it fails.
+        journey = null;
+      }
       if (!mounted) return;
       setState(() {
         _lead = leadResponse.data ?? const <String, dynamic>{};
         _activities = items;
+        _journey = journey;
         _loading = false;
         _error = null;
       });
@@ -219,6 +232,7 @@ class _LeadDetailScreenState extends ConsumerState<LeadDetailScreen> {
             Text('Notes: ${lead['notes']}'),
           ],
           const SizedBox(height: 16),
+          LeadJourneyPanel(journey: _journey),
           if (doNotContact)
             Text(
               'Do not contact. Call and message actions are disabled.',

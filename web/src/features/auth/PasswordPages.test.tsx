@@ -26,18 +26,15 @@ describe('Forgot and reset password pages', () => {
       .mockResolvedValue(new Response(null, { status: 202 }));
     renderAt('/forgot-password');
 
-    await user.type(await screen.findByLabelText('Organisation'), 'acme-realty');
-    await user.type(screen.getByLabelText('Email'), 'agent@acme.test');
+    await user.type(await screen.findByLabelText('Email'), 'agent@acme.test');
     await user.click(screen.getByRole('button', { name: 'Send reset link' }));
 
-    expect(
-      await screen.findByText('If an account exists, we sent instructions.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Check your email. If an account exists/)).toBeInTheDocument();
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/v1/auth/password/forgot',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ organizationSlug: 'acme-realty', email: 'agent@acme.test' }),
+        body: JSON.stringify({ email: 'agent@acme.test' }),
       }),
     );
   });

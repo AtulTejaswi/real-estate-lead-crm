@@ -1,35 +1,142 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { login } from '../../api/auth';
+import {
+  chooseWorkspace,
+  forgetRememberedWorkspace,
+  login,
+  rememberedEmail,
+  rememberedWorkspace,
+  type WorkspaceOption,
+} from '../../api/auth';
 import { BrandMark } from '../../app/BrandMark';
 import { Icon } from '../../app/icons';
 
+interface WorkspaceChoice {
+  token: string;
+  workspaces: WorkspaceOption[];
+}
+
 export function SignInPage() {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => rememberedEmail());
   const [password, setPassword] = useState('');
-  const [organisation, setOrganisation] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberedSlug, setRememberedSlug] = useState(() => rememberedWorkspace());
+  const [choice, setChoice] = useState<WorkspaceChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+
+  const finishSignIn = (result: Awaited<ReturnType<typeof login>>) => {
+    if (result.mfaRequired && result.mfaToken) {
+      sessionStorage.setItem('mfaToken', result.mfaToken);
+      void navigate('/mfa');
+      return;
+    }
+    void navigate('/home');
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
+    setSubmitting(true);
     try {
-      const result = await login(organisation, email, password);
-      if (result.mfaRequired && result.mfaToken) {
-        sessionStorage.setItem('mfaToken', result.mfaToken);
-        void navigate('/mfa');
+      // Use the remembered workspace first. If it no longer matches, try without it so a moved
+      // account still signs in and the server can resolve the workspace from email and password.
+      let result;
+      try {
+        result = await login(rememberedSlug || null, email, password);
+      } catch (firstError) {
+        if (
+          rememberedSlug &&
+          firstError instanceof Error &&
+          /not correct/i.test(firstError.message)
+        ) {
+          forgetRememberedWorkspace();
+          setRememberedSlug('');
+          result = await login(null, email, password);
+        } else {
+          throw firstError;
+        }
+      }
+      if (result.workspaceSelectionRequired && result.workspaceToken) {
+        setChoice({ token: result.workspaceToken, workspaces: result.workspaces ?? [] });
+        setPassword('');
+        setSubmitting(false);
         return;
       }
-      if (result.user?.mfaRequired && !result.user.mfaEnabled) {
-        void navigate('/mfa-enrol');
-        return;
-      }
-      void navigate('/home');
+      finishSignIn(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed. Please try again.');
+      setError(err instanceof Error ? err.message : 'Sign in could not be completed. Try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const handleChooseWorkspace = async (slug: string) => {
+    if (!choice || submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const result = await chooseWorkspace(choice.token, slug, email);
+      finishSignIn(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign in could not be completed. Try again.');
+      setChoice(null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAnotherWorkspace = () => {
+    forgetRememberedWorkspace();
+    setRememberedSlug('');
+    setChoice(null);
+    setError(null);
+  };
+
+  if (choice) {
+    return (
+      <section className="signin-page" aria-labelledby="signin-title">
+        <div className="signin-panel">
+          <div className="signin-card">
+            <p className="eyebrow">Choose a workspace</p>
+            <h1 id="signin-title">Which workspace?</h1>
+            <p className="signin-lead">
+              Your email and password match more than one workspace. Choose the one to open.
+            </p>
+            <ul className="workspace-choice-list">
+              {choice.workspaces.map((workspace) => (
+                <li key={workspace.slug}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-block workspace-choice"
+                    disabled={submitting}
+                    onClick={() => void handleChooseWorkspace(workspace.slug)}
+                  >
+                    <span className="workspace-choice-name">
+                      {workspace.name || workspace.slug}
+                    </span>
+                    <span className="workspace-choice-slug">{workspace.slug}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {error ? (
+              <p className="error-message" role="alert" id="signin-error">
+                {error}
+              </p>
+            ) : null}
+            <div className="signin-row">
+              <button type="button" className="link-button" onClick={handleAnotherWorkspace}>
+                Sign in to another workspace
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="signin-page" aria-labelledby="signin-title">
@@ -39,7 +146,6 @@ export function SignInPage() {
             <BrandMark size={34} />
             <span>Real Estate CRM</span>
           </span>
-          <span className="showcase-chip">Sales workspace</span>
         </div>
 
         <div className="showcase-copy">
@@ -75,108 +181,91 @@ export function SignInPage() {
             Reports and audit trails that stay clear for the whole office.
           </li>
         </ul>
-
-        <svg
-          className="showcase-art"
-          viewBox="0 0 420 260"
-          fill="none"
-          aria-hidden="true"
-          focusable="false"
-        >
-          <path
-            d="M40 232h340M72 232V150l78-58 78 58v82"
-            stroke="rgba(242,195,158,0.45)"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M150 232v-46h34v46M108 170h18M102 190h18M194 170h22M194 190h22"
-            stroke="rgba(242,195,158,0.35)"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M262 232V118l44-28 44 28v114"
-            stroke="rgba(242,195,158,0.3)"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M290 232v-34h30v34M282 142h14M282 158h14M318 142h14M318 158h14"
-            stroke="rgba(242,195,158,0.25)"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <circle cx="330" cy="56" r="22" stroke="rgba(242,195,158,0.3)" strokeWidth="1.6" />
-          <path
-            d="M30 62c26-18 54-18 78 0M44 80c16-10 32-10 48 0"
-            stroke="rgba(242,195,158,0.22)"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-        </svg>
-
-        <p className="showcase-foot">Role-based access · Audit trail · Built for growing teams</p>
       </div>
 
       <div className="signin-panel">
         <div className="signin-card">
+          <span className="signin-brand-mobile">
+            <BrandMark size={28} />
+            <span>Real Estate CRM</span>
+          </span>
           <p className="eyebrow">Welcome back</p>
           <h1 id="signin-title">Sign in</h1>
-          <p className="signin-lead">Enter your workspace details to open your desk.</p>
+          <p className="signin-lead">Use your work email and password.</p>
 
           <form
             className="form-stack signin-form"
+            noValidate
             onSubmit={(e) => {
               void handleLogin(e);
             }}
           >
             <label>
-              Organisation
-              <input
-                name="organisation"
-                type="text"
-                autoComplete="organization"
-                placeholder="your-agency"
-                value={organisation}
-                onChange={(e) => setOrganisation(e.target.value)}
-              />
-            </label>
-            <label>
               Email
               <input
                 name="email"
                 type="email"
+                inputMode="email"
                 autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 placeholder="you@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? 'signin-error' : undefined}
+                required
               />
             </label>
             <label>
               Password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <span className="password-field">
+                <input
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'signin-error' : undefined}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </span>
             </label>
             {error ? (
-              <p className="error-message" role="alert">
+              <p className="error-message" role="alert" id="signin-error">
                 {error}
               </p>
             ) : null}
-            <button type="submit" className="btn btn-primary btn-lg btn-block">
-              Sign in
-              <Icon name="arrow-right" size={17} />
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg btn-block"
+              disabled={submitting || !email.trim() || !password}
+            >
+              {submitting ? 'Signing in…' : 'Sign in'}
+              {submitting ? null : <Icon name="arrow-right" size={17} />}
             </button>
           </form>
 
           <div className="signin-row">
             <Link to="/forgot-password">Forgot password?</Link>
+            {rememberedSlug ? (
+              <button type="button" className="link-button" onClick={handleAnotherWorkspace}>
+                Sign in to another workspace
+              </button>
+            ) : null}
           </div>
 
           <p className="signin-note">

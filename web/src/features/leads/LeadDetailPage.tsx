@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { listUsers } from '../../api/users';
+import { JourneyTracker } from './JourneyTracker';
 import {
   listProperties,
   putLeadProperties,
@@ -307,6 +308,8 @@ export function LeadDetailPage() {
       ) : null}
       {error ? <p className="error-message">{error}</p> : null}
       {status ? <p role="status">{status}</p> : null}
+
+      <JourneyTracker leadId={lead.id} refreshKey={activities.length} />
 
       <div className="action-row">
         {lead.archivedAt ? (

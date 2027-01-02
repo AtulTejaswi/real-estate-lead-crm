@@ -16,12 +16,62 @@ class SignInScreen extends ConsumerStatefulWidget {
   ConsumerState<SignInScreen> createState() => _SignInScreenState();
 }
 
+class _WorkspaceChoice {
+  const _WorkspaceChoice(this.token, this.workspaces);
+  final String token;
+  final List<Map<String, dynamic>> workspaces;
+}
+
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _organisationController = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _isLoading = false;
+  bool _showPassword = false;
+  String _rememberedSlug = '';
   String? _error;
+  _WorkspaceChoice? _choice;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRemembered();
+  }
+
+  Future<void> _loadRemembered() async {
+    final email = await readLastEmail();
+    final slug = await readLastWorkspace();
+    if (!mounted) return;
+    setState(() {
+      if (_emailController.text.isEmpty) _emailController.text = email;
+      _rememberedSlug = slug;
+    });
+  }
+
+  String _messageFor(DioException e) {
+    if (e.response == null ||
+        e.type == DioExceptionType.connectionError ||
+        e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout) {
+      return 'No network connection. Check your internet and try again.';
+    }
+    final status = e.response?.statusCode;
+    final problem = ApiProblem.fromDioException(e);
+    if (status == 401) {
+      return 'Email or password is not correct. Check both and try again.';
+    }
+    if (status == 429) {
+      return 'Too many sign-in attempts. Wait a few minutes and try again.';
+    }
+    if (status == 400) {
+      return 'Enter your email and password.';
+    }
+    if (problem.detail.isNotEmpty) {
+      return problem.detail;
+    }
+    return 'Sign in could not be completed. Try again.';
+  }
 
   Future<void> _login() async {
     if (defaultApiBaseUrl.isEmpty) {
@@ -31,62 +81,38 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       );
       return;
     }
+    if (_isLoading) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
+    final dio = ref.read(dioProvider);
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
     try {
-      final response = await ref
-          .read(dioProvider)
-          .post<Map<String, dynamic>>(
-            '/auth/login',
-            data: {
-              'organizationSlug': _organisationController.text.trim(),
-              'email': _emailController.text.trim(),
-              'password': _passwordController.text,
-            },
-            options: Options(headers: {'X-Client-Type': 'mobile'}),
-          );
-      final data = response.data ?? const <String, dynamic>{};
-      if (data['mfaRequired'] == true) {
-        if (!mounted) return;
-        final mfaToken = (data['mfaToken'] as String?) ?? '';
-        context.go('/mfa', extra: mfaToken);
-        return;
+      Map<String, dynamic> data;
+      try {
+        data = await _postLogin(dio, email, password, _rememberedSlug);
+      } on DioException catch (e) {
+        // A remembered workspace may be stale. Try again without it so the
+        // server can resolve the workspace from email and password.
+        if (e.response?.statusCode == 401 && _rememberedSlug.isNotEmpty) {
+          await forgetLastWorkspace();
+          if (mounted) setState(() => _rememberedSlug = '');
+          data = await _postLogin(dio, email, password, '');
+        } else {
+          rethrow;
+        }
       }
-      final accessToken = data['accessToken'];
-      final refreshToken = data['refreshToken'];
-      if (accessToken is String && accessToken.isNotEmpty) {
-        await startSession(
-          accessToken: accessToken,
-          refreshToken: refreshToken is String ? refreshToken : null,
-        );
-      }
-      if (!mounted) return;
-      final user = data['user'];
-      final mfaRequired =
-          user is Map<String, dynamic> && user['mfaRequired'] == true;
-      final mfaEnabled =
-          user is Map<String, dynamic> && user['mfaEnabled'] == true;
-      if (mfaRequired && !mfaEnabled) {
-        context.go('/mfa-enrol');
-      } else {
-        context.go('/home');
-      }
+      await _handleResult(data, email);
     } on DioException catch (e) {
       if (!mounted) return;
-      final problem = ApiProblem.fromDioException(e);
-      setState(() {
-        _error = problem.status == 401
-            ? 'Email, password or organisation is not correct.'
-            : (problem.detail.isNotEmpty
-                  ? problem.detail
-                  : 'Login failed. Please try again.');
-      });
+      setState(() => _error = _messageFor(e));
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Login failed. Please try again.');
+      setState(() => _error = 'Sign in could not be completed. Try again.');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -94,213 +120,317 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<Map<String, dynamic>> _postLogin(
+    Dio dio,
+    String email,
+    String password,
+    String slug,
+  ) async {
+    final response = await dio.post<Map<String, dynamic>>(
+      '/auth/login',
+      data: {
+        if (slug.isNotEmpty) 'organizationSlug': slug,
+        'email': email,
+        'password': password,
+      },
+      options: Options(headers: {'X-Client-Type': 'mobile'}),
+    );
+    return response.data ?? const <String, dynamic>{};
+  }
+
+  Future<void> _handleResult(Map<String, dynamic> data, String email) async {
+    if (data['workspaceSelectionRequired'] == true) {
+      final raw = data['workspaces'];
+      final workspaces = raw is List
+          ? raw.whereType<Map<String, dynamic>>().toList(growable: false)
+          : const <Map<String, dynamic>>[];
+      if (mounted) {
+        setState(() {
+          _choice = _WorkspaceChoice(
+            '${data['workspaceToken'] ?? ''}',
+            workspaces,
+          );
+          _passwordController.clear();
+        });
+      }
+      return;
+    }
+    if (data['mfaRequired'] == true) {
+      if (!mounted) return;
+      final mfaToken = (data['mfaToken'] as String?) ?? '';
+      context.go('/mfa', extra: mfaToken);
+      return;
+    }
+    final accessToken = data['accessToken'];
+    final refreshToken = data['refreshToken'];
+    if (accessToken is String && accessToken.isNotEmpty) {
+      await startSession(
+        accessToken: accessToken,
+        refreshToken: refreshToken is String ? refreshToken : null,
+      );
+    } else {
+      if (mounted) {
+        setState(() => _error = 'Sign in could not be completed. Try again.');
+      }
+      return;
+    }
+    final user = data['user'];
+    final org = user is Map<String, dynamic> ? user['organization'] : null;
+    final slug = org is Map<String, dynamic> ? '${org['slug'] ?? ''}' : '';
+    await rememberSignIn(email, workspaceSlug: slug);
+    if (!mounted) return;
+    // MFA is optional. It is never forced after sign-in.
+    context.go('/home');
+  }
+
+  Future<void> _chooseWorkspace(String slug) async {
+    final choice = _choice;
+    if (choice == null || _isLoading) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '/auth/workspace',
+            data: {'workspaceToken': choice.token, 'organizationSlug': slug},
+            options: Options(headers: {'X-Client-Type': 'mobile'}),
+          );
+      await _handleResult(
+        response.data ?? const <String, dynamic>{},
+        _emailController.text.trim(),
+      );
+    } on DioException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _choice = null;
+        _error = e.response?.statusCode == 401
+            ? 'This workspace choice expired. Sign in again.'
+            : _messageFor(e);
+      });
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signInToAnotherWorkspace() async {
+    await forgetLastWorkspace();
+    if (!mounted) return;
+    setState(() {
+      _rememberedSlug = '';
+      _choice = null;
+      _error = null;
+    });
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _organisationController.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Sign in'),
-        leading: BackButton(onPressed: () => context.go('/home')),
-      ),
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final choice = _choice;
+    if (choice != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Choose a workspace')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-              decoration: const BoxDecoration(
-                color: DesignTokens.color_primary_800,
-                borderRadius: BorderRadius.vertical(
-                  bottom: Radius.circular(28),
+            const Text(
+              'Which workspace?',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Your email and password match more than one workspace. Choose the one to open.',
+            ),
+            const SizedBox(height: 16),
+            ...choice.workspaces.map(
+              (workspace) => Card(
+                child: ListTile(
+                  minTileHeight: 56,
+                  title: Text('${workspace['name'] ?? workspace['slug']}'),
+                  subtitle: Text('${workspace['slug'] ?? ''}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _isLoading
+                      ? null
+                      : () => _chooseWorkspace('${workspace['slug'] ?? ''}'),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      BrandMark(size: 32),
-                      SizedBox(width: 10),
-                      Text(
-                        'Real Estate CRM',
-                        style: TextStyle(
-                          color: DesignTokens.color_text_inverse,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.1,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  const Text(
-                    'BUILT FOR PROPERTY TEAMS',
-                    style: TextStyle(
-                      color: DesignTokens.color_accent_200,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Every enquiry,\nfollowed through.',
-                    style: TextStyle(
-                      color: DesignTokens.color_text_inverse,
-                      fontSize: 30,
-                      height: 1.12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'From the first call to the closed deal. Leads, follow-ups and site visits in one calm workspace.',
-                    style: TextStyle(
-                      color: DesignTokens.color_text_inverse.withValues(
-                        alpha: 0.78,
-                      ),
-                      fontSize: 13.5,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
-              ),
             ),
-            Transform.translate(
-              offset: const Offset(0, -18),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-                decoration: BoxDecoration(
-                  color: DesignTokens.color_surface_card,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: DesignTokens.color_surface_border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: DesignTokens.color_primary_900.withValues(
-                        alpha: 0.08,
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  color: DesignTokens.color_semantic_danger_fg,
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _isLoading ? null : _signInToAnotherWorkspace,
+              child: const Text('Sign in to another workspace'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                decoration: const BoxDecoration(
+                  color: DesignTokens.color_primary_800,
+                ),
+                child: const Row(
+                  children: [
+                    BrandMark(size: 28),
+                    SizedBox(width: 10),
+                    Text(
+                      'Real Estate CRM',
+                      style: TextStyle(
+                        color: DesignTokens.color_text_inverse,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
-                      blurRadius: 24,
-                      offset: const Offset(0, 12),
                     ),
                   ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'WELCOME BACK',
-                      style: TextStyle(
-                        color: DesignTokens.color_primary_600,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
                       'Sign in',
                       style: TextStyle(
-                        fontSize: 28,
+                        fontSize: 26,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
                         color: DesignTokens.color_text_primary,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     const Text(
-                      'Enter your workspace details to open your desk.',
+                      'Use your work email and password.',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         color: DesignTokens.color_text_secondary,
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: _organisationController,
-                      decoration: const InputDecoration(
-                        labelText: 'Organisation',
-                        prefixIcon: Icon(Icons.apartment_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 18),
                     TextField(
                       controller: _emailController,
+                      autofillHints: const [AutofillHints.username],
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      autofocus: true,
+                      onSubmitted: (_) => _passwordFocus.requestFocus(),
                       decoration: const InputDecoration(
                         labelText: 'Email',
                         prefixIcon: Icon(Icons.mail_outline),
                       ),
-                      keyboardType: TextInputType.emailAddress,
                     ),
                     const SizedBox(height: 14),
                     TextField(
                       controller: _passwordController,
-                      decoration: const InputDecoration(
+                      focusNode: _passwordFocus,
+                      autofillHints: const [AutofillHints.password],
+                      obscureText: !_showPassword,
+                      textInputAction: TextInputAction.done,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onSubmitted: (_) => _login(),
+                      decoration: InputDecoration(
                         labelText: 'Password',
-                        prefixIcon: Icon(Icons.lock_outline),
-                      ),
-                      obscureText: true,
-                    ),
-                    const SizedBox(height: 22),
-                    _isLoading
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        : SizedBox(
-                            height: 52,
-                            child: ElevatedButton(
-                              onPressed: _login,
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text('Sign in'),
-                                  SizedBox(width: 6),
-                                  Icon(Icons.arrow_forward, size: 18),
-                                ],
-                              ),
-                            ),
-                          ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: DesignTokens.color_semantic_danger_bg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: DesignTokens.color_semantic_danger_border,
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          tooltip: _showPassword
+                              ? 'Hide password'
+                              : 'Show password',
+                          onPressed: () =>
+                              setState(() => _showPassword = !_showPassword),
+                          icon: Icon(
+                            _showPassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
                           ),
                         ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: DesignTokens.color_semantic_danger_fg,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Semantics(
+                        liveRegion: true,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: DesignTokens.color_semantic_danger_bg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: DesignTokens.color_semantic_danger_border,
+                            ),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: const TextStyle(
+                              color: DesignTokens.color_semantic_danger_fg,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () => context.go('/forgot-password'),
-                        child: const Text('Forgot password?'),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        onPressed: _isLoading ? null : _login,
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Sign in'),
                       ),
                     ),
                     const SizedBox(height: 6),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: () => context.go('/forgot-password'),
+                          child: const Text('Forgot password?'),
+                        ),
+                        if (_rememberedSlug.isNotEmpty)
+                          TextButton(
+                            onPressed: _isLoading
+                                ? null
+                                : _signInToAnotherWorkspace,
+                            child: const Text('Another workspace'),
+                          ),
+                      ],
+                    ),
                     const Divider(),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     const Text(
                       'New to your team? Ask your Admin to send an invitation to your work email. Access is limited to your role and organisation.',
                       style: TextStyle(
@@ -312,9 +442,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
+            ],
+          ),
         ),
       ),
     );

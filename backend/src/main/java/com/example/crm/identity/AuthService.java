@@ -8,9 +8,13 @@ import com.example.crm.shared.security.UserContextReloader;
 import com.example.crm.shared.web.ApiException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -33,9 +37,18 @@ public class AuthService implements UserContextReloader {
     private final MfaService mfaService;
     private final AuthThrottleService authThrottleService;
     private final AuditEventWriter auditEventWriter;
+    private final long webRefreshTtlDays;
+    private final long mobileRefreshTtlDays;
 
     private final java.util.Map<String, Long> pendingMfaJtis = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, Long> consumedMfaJtis = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, WorkspaceChallenge> pendingWorkspaceChallenges = new ConcurrentHashMap<>();
+
+    private final String dummyHash;
+
+    private record WorkspaceTarget(UUID orgId, UUID userId) {}
+
+    private record WorkspaceChallenge(Instant expiresAt, Map<String, WorkspaceTarget> targetsBySlug) {}
 
     public AuthService(
             JdbcTemplate jdbc,
@@ -50,6 +63,8 @@ public class AuthService implements UserContextReloader {
             @Value("${crm.auth.web-base-url:http://localhost:5173}") String webBaseUrl,
             @Value("${crm.auth.reset-link-ttl-minutes:60}") long resetLinkTtlMinutes,
             @Value("${crm.auth.refresh-idle-timeout-minutes:15}") long refreshIdleTimeoutMinutes) {
+            @Value("${crm.auth.refresh-token-ttl-web-days:14}") long webRefreshTtlDays,
+            @Value("${crm.auth.refresh-token-ttl-mobile-days:30}") long mobileRefreshTtlDays) {
         this.jdbc = jdbc;
         this.passwordHasher = passwordHasher;
         this.jwtService = jwtService;
@@ -62,38 +77,167 @@ public class AuthService implements UserContextReloader {
         this.webBaseUrl = webBaseUrl;
         this.resetLinkTtlMinutes = resetLinkTtlMinutes;
         this.refreshIdleTimeoutMinutes = refreshIdleTimeoutMinutes;
+        this.webRefreshTtlDays = webRefreshTtlDays;
+        this.mobileRefreshTtlDays = mobileRefreshTtlDays;
+        this.dummyHash = passwordHasher.hash("crm-login-dummy-" + UUID.randomUUID());
     }
 
-    public sealed interface LoginResult permits LoginResult.MfaRequired, LoginResult.TokenIssued {
+    public sealed interface LoginResult
+            permits LoginResult.MfaRequired, LoginResult.TokenIssued, LoginResult.WorkspaceChoice {
         record MfaRequired(String mfaToken, Instant expiresAt) implements LoginResult {}
 
         record TokenIssued(String accessToken, String refreshToken, UUID userId, UUID orgId) implements LoginResult {}
+
+        record WorkspaceOption(String name, String slug) {}
+
+        record WorkspaceChoice(String workspaceToken, Instant expiresAt, List<WorkspaceOption> workspaces)
+                implements LoginResult {}
+    }
+
+    private record Candidate(UUID orgId, String orgName, String orgSlug, UserContext user) {}
+
+    private long refreshTtlDays(String clientType) {
+        return "web".equals(clientType) ? webRefreshTtlDays : mobileRefreshTtlDays;
     }
 
     @Transactional
     public LoginResult login(
             String organizationSlug, String email, String password, String clientType, String clientIp) {
-        if (organizationSlug == null
-                || organizationSlug.isBlank()
-                || email == null
-                || email.isBlank()
-                || password == null) {
+        if (email == null || email.isBlank() || password == null) {
             return null;
         }
-        String accountKey = AuthThrottleService.accountKey(organizationSlug, email);
+        boolean slugGiven = organizationSlug != null && !organizationSlug.isBlank();
+        String accountKey = AuthThrottleService.accountKey(slugGiven ? organizationSlug : "*", email);
         String ipKey = AuthThrottleService.ipKey(clientIp);
         authThrottleService.checkNotLocked(accountKey, ipKey);
-        List<UUID> orgIds = jdbc.query(
-                "SELECT id FROM organization WHERE lower(slug) = lower(?) AND status = 'ACTIVE'",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                organizationSlug);
-        if (orgIds.isEmpty()) {
+
+        List<Candidate> candidates = new ArrayList<>();
+        List<UUID> orgIds;
+        if (slugGiven) {
+            orgIds = jdbc.query(
+                    "SELECT id FROM organization WHERE lower(slug) = lower(?) AND status = 'ACTIVE'",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class),
+                    organizationSlug);
+        } else {
+            orgIds = jdbc.query(
+                    "SELECT id FROM organization WHERE status = 'ACTIVE' ORDER BY created_at",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class));
+        }
+        boolean passwordMatched = false;
+        for (UUID orgId : orgIds) {
+            setTenantContext(orgId);
+            List<UserContext> users = loadUsersByEmail(orgId, email);
+            for (UserContext user : users) {
+                if (user.passwordHash == null) {
+                    continue;
+                }
+                if (!passwordHasher.matches(password, user.passwordHash)) {
+                    continue;
+                }
+                passwordMatched = true;
+                if (!"ACTIVE".equals(user.status)) {
+                    continue;
+                }
+                List<Map<String, Object>> orgs =
+                        jdbc.queryForList("SELECT name, slug FROM organization WHERE id = ?", orgId);
+                String orgName = orgs.isEmpty() ? "" : (String) orgs.get(0).get("name");
+                String orgSlug = orgs.isEmpty() ? "" : (String) orgs.get(0).get("slug");
+                candidates.add(new Candidate(orgId, orgName, orgSlug, user));
+            }
+        }
+        if (!passwordMatched) {
+            // Spend the same password hashing cost so unknown emails and wrong passwords look alike.
+            passwordHasher.matches(password, dummyHash);
+        }
+        if (candidates.isEmpty()) {
             authThrottleService.recordFailure(accountKey, ipKey);
             return null;
         }
-        UUID orgId = orgIds.get(0);
+        authThrottleService.recordSuccess(accountKey);
+
+        if (candidates.size() == 1 || slugGiven) {
+            Candidate chosen = candidates.get(0);
+            // The loop above can leave another workspace in the tenant setting.
+            setTenantContext(chosen.orgId());
+            auditWorkspaceResolved(chosen.orgId(), slugGiven ? "SLUG" : "EMAIL", candidates.size());
+            return continueSignIn(chosen.user(), clientType);
+        }
+
+        Instant now = Instant.now();
+        pendingWorkspaceChallenges.values().removeIf(challenge -> now.isAfter(challenge.expiresAt()));
+        UUID challengeId = UUID.randomUUID();
+        String workspaceToken = jwtService.generateWorkspaceChallengeToken(email.strip(), challengeId);
+        Instant expiresAt = now.plus(5, ChronoUnit.MINUTES);
+        Map<String, WorkspaceTarget> targetsBySlug = new LinkedHashMap<>();
+        List<LoginResult.WorkspaceOption> options = new ArrayList<>();
+        for (Candidate candidate : candidates) {
+            options.add(new LoginResult.WorkspaceOption(candidate.orgName(), candidate.orgSlug()));
+            targetsBySlug.put(
+                    candidate.orgSlug().toLowerCase(Locale.ROOT),
+                    new WorkspaceTarget(candidate.orgId(), candidate.user().id));
+        }
+        pendingWorkspaceChallenges.put(challengeId.toString(), new WorkspaceChallenge(expiresAt, targetsBySlug));
+        return new LoginResult.WorkspaceChoice(workspaceToken, expiresAt, options);
+    }
+
+    /** Second step of sign-in: pick one workspace after the password was already validated. */
+    @Transactional
+    public LoginResult chooseWorkspace(String workspaceToken, String organizationSlug, String clientType) {
+        if (workspaceToken == null
+                || workspaceToken.isBlank()
+                || organizationSlug == null
+                || organizationSlug.isBlank()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "workspaceToken and organizationSlug are required.");
+        }
+        org.springframework.security.oauth2.jwt.Jwt jwt;
+        try {
+            jwt = jwtService.decodeToken(workspaceToken);
+        } catch (Exception e) {
+            throw invalidWorkspaceChoice();
+        }
+        String jti = jwtService.getChallengeId(jwt);
+        WorkspaceChallenge challenge = jti == null ? null : pendingWorkspaceChallenges.get(jti);
+        if (!"workspace".equals(jwtService.getTokenType(jwt))
+                || challenge == null
+                || Instant.now().isAfter(challenge.expiresAt())) {
+            throw invalidWorkspaceChoice();
+        }
+        String slug = organizationSlug.strip().toLowerCase(Locale.ROOT);
+        WorkspaceTarget target = challenge.targetsBySlug().get(slug);
+        if (target == null) {
+            throw invalidWorkspaceChoice();
+        }
+        setTenantContext(target.orgId());
+        List<UserContext> users = loadUsersWithRole(target.orgId(), target.userId());
+        if (users.isEmpty() || !"ACTIVE".equals(users.get(0).status)) {
+            throw invalidWorkspaceChoice();
+        }
+        pendingWorkspaceChallenges.remove(jti);
+        auditWorkspaceResolved(
+                target.orgId(), "CHOOSER", challenge.targetsBySlug().size());
+        return continueSignIn(users.get(0), clientType);
+    }
+
+    private static ApiException invalidWorkspaceChoice() {
+        return new ApiException(
+                HttpStatus.UNAUTHORIZED, "WORKSPACE_CHOICE_INVALID", "Sign in again to choose a workspace.");
+    }
+
+    /** Starts a session for a user who has just proved ownership, e.g. by accepting an invitation. */
+    @Transactional
+    public LoginResult startSessionForUser(UUID orgId, UUID userId, String clientType) {
         setTenantContext(orgId);
-        List<UserContext> users = jdbc.query(
+        List<UserContext> users = loadUsersWithRole(orgId, userId);
+        if (users.isEmpty() || !"ACTIVE".equals(users.get(0).status)) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST, "INVALID_TOKEN", "This link is no longer valid. Request a new one.");
+        }
+        return continueSignIn(users.get(0), clientType);
+    }
+
+    private List<UserContext> loadUsersByEmail(UUID orgId, String email) {
+        return jdbc.query(
                 "SELECT u.id, u.organization_id, u.email, u.password_hash, u.status, u.mfa_required,"
                         + " u.token_version, r.code AS role FROM user_account u"
                         + " LEFT JOIN user_role ur ON ur.organization_id = u.organization_id AND ur.user_id = u.id"
@@ -110,34 +254,36 @@ public class AuthService implements UserContextReloader {
                         rs.getString("role")),
                 orgId,
                 email);
-        if (users.isEmpty()) {
-            authThrottleService.recordFailure(accountKey, ipKey);
-            return null;
-        }
-        UserContext user = users.get(0);
-        if (user.passwordHash == null || !passwordHasher.matches(password, user.passwordHash)) {
-            authThrottleService.recordFailure(accountKey, ipKey);
-            return null;
-        }
-        if (!"ACTIVE".equals(user.status)) {
-            authThrottleService.recordFailure(accountKey, ipKey);
-            return null;
-        }
+    }
 
-        authThrottleService.recordSuccess(accountKey);
-        if (mfaService.hasActiveMfa(orgId, user.id)) {
+    private LoginResult continueSignIn(UserContext user, String clientType) {
+        if (mfaService.hasActiveMfa(user.orgId, user.id)) {
             UUID challengeId = UUID.randomUUID();
-            String mfaToken = jwtService.generateMfaChallengeToken(user.id, orgId, challengeId);
+            String mfaToken = jwtService.generateMfaChallengeToken(user.id, user.orgId, challengeId);
             Instant expiresAt = Instant.now().plus(5, ChronoUnit.MINUTES);
             pendingMfaJtis.put(challengeId.toString(), expiresAt.toEpochMilli());
             return new LoginResult.MfaRequired(mfaToken, expiresAt);
         }
+        return createSessionAndToken(user, clientType);
+    }
 
-        return createSessionAndToken(user);
+    private void auditWorkspaceResolved(UUID orgId, String mode, int matches) {
+        String traceId = MDC.get("traceId");
+        auditEventWriter.write(new AuditEvent(
+                orgId,
+                null,
+                AuditEvent.ActorType.SYSTEM,
+                "LOGIN_WORKSPACE_RESOLVED",
+                "organization",
+                orgId,
+                null,
+                null,
+                traceId == null || traceId.isBlank() ? "no-trace" : traceId,
+                Map.of("mode", mode, "workspacesMatched", String.valueOf(matches))));
     }
 
     @Transactional
-    public LoginResult.TokenIssued verifyMfa(String mfaToken, String code, String recoveryCode) {
+    public LoginResult.TokenIssued verifyMfa(String mfaToken, String code, String recoveryCode, String clientType) {
         if (mfaToken == null || mfaToken.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "mfaToken is required.");
         }
@@ -184,7 +330,7 @@ public class AuthService implements UserContextReloader {
         }
         pendingMfaJtis.remove(jti);
         consumedMfaJtis.put(jti, pendingUntil);
-        return createSessionAndToken(users.get(0));
+        return createSessionAndToken(users.get(0), clientType);
     }
 
     private List<UserContext> loadUsersWithRole(UUID orgId, UUID userId) {
@@ -207,7 +353,7 @@ public class AuthService implements UserContextReloader {
                 userId);
     }
 
-    private LoginResult.TokenIssued createSessionAndToken(UserContext user) {
+    private LoginResult.TokenIssued createSessionAndToken(UserContext user, String clientType) {
         jdbc.update("UPDATE user_account SET token_version = token_version + 1 WHERE id = ?", user.id);
 
         UUID familyId = UUID.randomUUID();
@@ -219,7 +365,8 @@ public class AuthService implements UserContextReloader {
         newSession.setFamilyId(familyId);
         newSession.setCreatedAt(java.time.Instant.now());
         newSession.setLastUsedAt(java.time.Instant.now());
-        newSession.setExpiresAt(java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS));
+        newSession.setExpiresAt(
+                java.time.Instant.now().plus(refreshTtlDays(clientType), java.time.temporal.ChronoUnit.DAYS));
 
         refreshSessionRepository.save(newSession);
 
@@ -284,7 +431,8 @@ public class AuthService implements UserContextReloader {
         newSession.setOrganizationId(orgId);
         newSession.setUserId(userId);
         newSession.setFamilyId(session.getFamilyId());
-        newSession.setExpiresAt(java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS));
+        newSession.setExpiresAt(
+                java.time.Instant.now().plus(refreshTtlDays(clientType), java.time.temporal.ChronoUnit.DAYS));
 
         refreshSessionRepository.save(newSession);
 
@@ -586,28 +734,32 @@ public class AuthService implements UserContextReloader {
      */
     @Transactional
     public void forgotPassword(String organizationSlug, String email) {
-        if (organizationSlug == null || organizationSlug.isBlank() || email == null || email.isBlank()) {
+        if (email == null || email.isBlank()) {
             return;
         }
-        List<UUID> orgIds = jdbc.query(
-                "SELECT id FROM organization WHERE lower(slug) = lower(?) AND status = 'ACTIVE'",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                organizationSlug);
-        if (orgIds.isEmpty()) {
-            return;
+        List<UUID> orgIds;
+        if (organizationSlug != null && !organizationSlug.isBlank()) {
+            orgIds = jdbc.query(
+                    "SELECT id FROM organization WHERE lower(slug) = lower(?) AND status = 'ACTIVE'",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class),
+                    organizationSlug);
+        } else {
+            orgIds = jdbc.query(
+                    "SELECT id FROM organization WHERE status = 'ACTIVE' ORDER BY created_at",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class));
         }
-        UUID orgId = orgIds.get(0);
-        setTenantContext(orgId);
-        List<UUID> userIds = jdbc.query(
-                "SELECT id FROM user_account WHERE organization_id = ? AND lower(email) = lower(?) AND status = 'ACTIVE'",
-                (rs, rowNum) -> rs.getObject("id", UUID.class),
-                orgId,
-                email);
-        if (userIds.isEmpty()) {
-            return;
+        for (UUID orgId : orgIds) {
+            setTenantContext(orgId);
+            List<UUID> userIds = jdbc.query(
+                    "SELECT id FROM user_account WHERE organization_id = ? AND lower(email) = lower(?) AND status = 'ACTIVE'",
+                    (rs, rowNum) -> rs.getObject("id", UUID.class),
+                    orgId,
+                    email);
+            for (UUID userId : userIds) {
+                String tokenValue = createOneTimeToken(orgId, userId, "PASSWORD_RESET", null);
+                emailSender.send(email, "Reset your password", resetLink(tokenValue));
+            }
         }
-        String tokenValue = createOneTimeToken(orgId, userIds.get(0), "PASSWORD_RESET", null);
-        emailSender.send(email, "Reset your password", resetLink(tokenValue));
     }
 
     /**

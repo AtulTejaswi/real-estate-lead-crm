@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { readCache, writeCache } from '../../api/auth';
 import { listLeads } from '../../api/leads';
 import {
   listFollowUps,
@@ -21,13 +22,25 @@ function initialsOf(name: string): string {
   return ((first[0] ?? '') + (second[0] ?? '')).toUpperCase();
 }
 
+interface HomeCache {
+  overdue: FollowUp[];
+  today: FollowUp[];
+  visits: SiteVisit[];
+  notifications: NotificationView[];
+  withoutNextAction: number;
+}
+
 export function HomePage() {
-  const [overdue, setOverdue] = useState<FollowUp[]>([]);
-  const [today, setToday] = useState<FollowUp[]>([]);
-  const [visits, setVisits] = useState<SiteVisit[]>([]);
-  const [notifications, setNotifications] = useState<NotificationView[]>([]);
-  const [withoutNextAction, setWithoutNextAction] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Show the last saved Home data at once, then refresh in the background.
+  const cached = readCache<HomeCache>('home');
+  const [overdue, setOverdue] = useState<FollowUp[]>(cached?.overdue ?? []);
+  const [today, setToday] = useState<FollowUp[]>(cached?.today ?? []);
+  const [visits, setVisits] = useState<SiteVisit[]>(cached?.visits ?? []);
+  const [notifications, setNotifications] = useState<NotificationView[]>(
+    cached?.notifications ?? [],
+  );
+  const [withoutNextAction, setWithoutNextAction] = useState(cached?.withoutNextAction ?? 0);
+  const [loading, setLoading] = useState(cached === null);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -73,14 +86,27 @@ export function HomePage() {
         setWithoutNextAction(
           leadResult.status === 'fulfilled' ? (leadResult.value.page?.totalElements ?? 0) : 0,
         );
-        setError(
-          overdueResult.status === 'rejected' ? 'Some Home data could not be loaded.' : null,
-        );
+        const nextError =
+          overdueResult.status === 'rejected'
+            ? 'Some Home data could not be loaded. Check your connection and try again.'
+            : null;
+        setError(nextError);
+        if (overdueResult.status === 'fulfilled') {
+          writeCache<HomeCache>('home', {
+            overdue: overdueResult.value.items,
+            today: todayResult.status === 'fulfilled' ? todayResult.value.items : [],
+            visits: visitResult.status === 'fulfilled' ? visitResult.value.items : [],
+            notifications:
+              notificationResult.status === 'fulfilled' ? notificationResult.value.items : [],
+            withoutNextAction:
+              leadResult.status === 'fulfilled' ? (leadResult.value.page?.totalElements ?? 0) : 0,
+          });
+        }
         setLoading(false);
       })
       .catch(() => {
         if (!active) return;
-        setError('Some Home data could not be loaded.');
+        setError('Some Home data could not be loaded. Check your connection and try again.');
         setLoading(false);
       });
     return () => {

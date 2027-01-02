@@ -84,6 +84,20 @@ public class JwtService {
         return encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
     }
 
+    /** Short-lived token that lets the client pick one workspace after the password was validated. */
+    public String generateWorkspaceChallengeToken(String email, UUID challengeId) {
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .subject(email)
+                .issuer("crm-api")
+                .issuedAt(now)
+                .expiresAt(now.plus(5, ChronoUnit.MINUTES))
+                .claim("jti", challengeId.toString())
+                .claim("typ", "workspace")
+                .build();
+        return encoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
+    }
+
     public org.springframework.security.oauth2.jwt.Jwt decodeToken(String token) {
         return decoder.decode(token);
     }

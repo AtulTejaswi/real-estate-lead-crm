@@ -85,7 +85,7 @@ public class BootstrapAdminService {
                 currency);
         jdbc.update(
                 "INSERT INTO user_account (id, organization_id, email, name, password_hash, status, mfa_required) "
-                        + "VALUES (?, ?, ?, ?, ?, 'ACTIVE', true)",
+                        + "VALUES (?, ?, ?, ?, ?, 'ACTIVE', false)",
                 adminUserId,
                 organizationId,
                 adminEmail,

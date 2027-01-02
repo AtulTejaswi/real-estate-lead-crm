@@ -103,7 +103,7 @@ class BootstrapAdminTest {
         assertThat(admin.get("email")).isEqualTo("asha@acme.test");
         assertThat(admin.get("name")).isEqualTo("Asha Rao");
         assertThat(admin.get("status")).isEqualTo("ACTIVE");
-        assertThat(admin.get("mfa_required")).isEqualTo(true);
+        assertThat(admin.get("mfa_required")).isEqualTo(false);
         assertThat(admin.get("token_version")).isEqualTo(0);
         assertThat(admin.get("team_id")).isNull();
         String passwordHash = (String) admin.get("password_hash");

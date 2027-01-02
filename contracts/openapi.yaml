@@ -49,7 +49,13 @@ paths:
     post:
       tags: [Auth]
       summary: Sign in (AUTH-01)
-      description: Public, rate limited. Same 401 response for unknown organisation slug, unknown email or wrong password. Returns an MFA challenge when MFA is enabled.
+      description: >-
+        Public, rate limited. Email and password are required. organisationSlug is optional: when it
+        is omitted the workspace is resolved from the email and password. If the email and password
+        match more than one active workspace, the response asks the client to choose a workspace and
+        lists only the workspaces where the password matched. Same 401 response for unknown
+        workspace, unknown email or wrong password. Returns an MFA challenge only when the account
+        has MFA enabled.
       operationId: login
       security: []
       requestBody:
@@ -59,7 +65,30 @@ paths:
             schema: {$ref: '#/components/schemas/LoginRequest'}
       responses:
         '200':
-          description: Access token, or MFA challenge
+          description: Access token, MFA challenge, or workspace choice after password validation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+  /auth/workspace:
+    post:
+      tags: [Auth]
+      summary: Choose a workspace after password validation (AUTH-01)
+      description: >-
+        Second step of sign-in when one email and password match more than one active workspace.
+        Requires the short-lived workspaceToken from the login response.
+      operationId: chooseWorkspace
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceLoginRequest'}
+      responses:
+        '200':
+          description: Access token or MFA challenge
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LoginResponse'}
@@ -112,7 +141,9 @@ paths:
     post:
       tags: [Auth]
       summary: Request password reset (AUTH-04)
-      description: Always returns 202 with an empty body, for known and unknown accounts.
+      description: >-
+        Always returns 202 with an empty body, for known and unknown accounts. organisationSlug is
+        optional; when it is omitted the reset link is sent for each active account with that email.
       operationId: forgotPassword
       security: []
       requestBody:
@@ -143,7 +174,10 @@ paths:
   /auth/invitations/accept:
     post:
       tags: [Auth]
-      summary: Accept invitation and set password (AUTH-03, AUTH-05)
+      summary: Accept invitation, set password and start a session (AUTH-03, AUTH-05)
+      description: >-
+        The workspace is resolved from the invitation token. On success the account is active and a
+        session is created, so the invited user lands on Home without a second sign-in.
       operationId: acceptInvitation
       security: []
       requestBody:
@@ -152,7 +186,11 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/AcceptInvitationRequest'}
       responses:
-        '204': {$ref: '#/components/responses/NoContent'}
+        '200':
+          description: Access token; refresh cookie set for web clients
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LoginResponse'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
         '429': {$ref: '#/components/responses/TooManyRequests'}
@@ -707,6 +745,25 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '412': {$ref: '#/components/responses/PreconditionFailed'}
         '422': {$ref: '#/components/responses/UnprocessableEntity'}
+  /leads/{id}/journey:
+    get:
+      tags: [Leads]
+      summary: Lead schedule journey (presentation model)
+      description: >-
+        Read-only presentation model built from the lead's real follow-ups and site visits. Statuses
+        are computed on the server in the organisation timezone so web and mobile agree. Out-of-scope
+        or other-tenant leads return 404.
+      operationId: getLeadJourney
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '200':
+          description: Journey for the lead
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadJourneyResponse'}
+        '404': {$ref: '#/components/responses/NotFound'}
   /leads/{id}/archive:
     post:
       tags: [Leads]
@@ -2440,20 +2497,41 @@ components:
     # ---------------- Auth ----------------
     LoginRequest:
       type: object
-      required: [organizationSlug, email, password]
+      required: [email, password]
       properties:
-        organizationSlug: {type: string, minLength: 2, maxLength: 64}
+        organizationSlug:
+          type: string
+          minLength: 2
+          maxLength: 64
+          description: Optional. Omit it to resolve the workspace from email and password.
         email: {type: string, format: email, maxLength: 254}
         password: {type: string, minLength: 1, maxLength: 1024, writeOnly: true}
+    WorkspaceLoginRequest:
+      type: object
+      required: [workspaceToken, organizationSlug]
+      properties:
+        workspaceToken: {type: string, description: Short-lived token from the login workspace choice response}
+        organizationSlug: {type: string, minLength: 2, maxLength: 64}
+    WorkspaceChoiceResponse:
+      type: object
+      required: [workspaceSelectionRequired, workspaceToken, expiresAt, workspaces]
+      properties:
+        workspaceSelectionRequired: {type: boolean, const: true}
+        workspaceToken: {type: string}
+        expiresAt: {type: string, format: date-time}
+        workspaces:
+          type: array
+          items:
+            type: object
+            required: [name, slug]
+            properties:
+              name: {type: string}
+              slug: {type: string}
     LoginResponse:
       oneOf:
+        - $ref: '#/components/schemas/WorkspaceChoiceResponse'
         - $ref: '#/components/schemas/MfaRequiredResponse'
         - $ref: '#/components/schemas/TokenResponse'
-      discriminator:
-        propertyName: mfaRequired
-        mapping:
-          'true': '#/components/schemas/MfaRequiredResponse'
-          'false': '#/components/schemas/TokenResponse'
     MfaRequiredResponse:
       type: object
       required: [mfaRequired, mfaToken, expiresAt]
@@ -2494,9 +2572,12 @@ components:
         refreshToken: {type: string, description: Mobile; optional for web cookie logout}
     ForgotPasswordRequest:
       type: object
-      required: [organizationSlug, email]
+      required: [email]
       properties:
-        organizationSlug: {type: string, maxLength: 64}
+        organizationSlug:
+          type: string
+          maxLength: 64
+          description: Optional. Omit it to resolve the workspace from the email.
         email: {type: string, format: email, maxLength: 254}
     ResetPasswordRequest:
       type: object
@@ -2672,6 +2753,83 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
+    JourneyStatus:
+      type: string
+      enum: [DONE, CURRENT, UPCOMING, OVERDUE, RESCHEDULED, MISSED, CANCELLED]
+    JourneyActor:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    JourneyStep:
+      type: object
+      required: [key, label, status]
+      properties:
+        key: {type: string, enum: [SCHEDULED, REMINDER, DUE, VISIT, OUTCOME, OUTCOME_RECORDED, NEXT_ACTION]}
+        label: {type: string}
+        status: {$ref: '#/components/schemas/JourneyStatus'}
+        at: {type: string, format: date-time, description: Real time for done, missed or rescheduled steps; scheduled time for upcoming steps}
+        actor: {$ref: '#/components/schemas/JourneyActor'}
+        detail: {type: string}
+    JourneyNextAction:
+      type: object
+      required: [kind, id, title, scheduledAt, status]
+      properties:
+        kind: {type: string, enum: [FOLLOW_UP, SITE_VISIT]}
+        id: {type: string, format: uuid}
+        title: {type: string}
+        scheduledAt: {type: string, format: date-time}
+        status: {$ref: '#/components/schemas/JourneyStatus'}
+        overdueByDays: {type: integer, minimum: 0}
+        assignee: {$ref: '#/components/schemas/JourneyActor'}
+    JourneyTracker:
+      type: object
+      required: [kind, id, title, status, steps]
+      properties:
+        kind: {type: string, enum: [FOLLOW_UP, SITE_VISIT]}
+        id: {type: string, format: uuid}
+        title: {type: string}
+        status: {$ref: '#/components/schemas/JourneyStatus'}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/JourneyStep'}
+    JourneyHistoryItem:
+      type: object
+      required: [id, kind, event, title, at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [FOLLOW_UP, SITE_VISIT]}
+        event: {type: string, enum: [SCHEDULED, RESCHEDULED, COMPLETED, MISSED, CANCELLED]}
+        title: {type: string}
+        at: {type: string, format: date-time}
+        previousAt: {type: string, format: date-time, description: Previous scheduled time for a RESCHEDULED event}
+        actor: {$ref: '#/components/schemas/JourneyActor'}
+        detail: {type: string}
+    LeadJourneyResponse:
+      type: object
+      required: [leadId, leadName, stage, timezone, generatedAt, tracker, upcoming, history]
+      properties:
+        leadId: {type: string, format: uuid}
+        leadName: {type: string}
+        leadNumber: {type: string}
+        stage: {$ref: '#/components/schemas/StageRef'}
+        timezone: {type: string, examples: [Asia/Kolkata]}
+        generatedAt: {type: string, format: date-time}
+        nextAction:
+          oneOf:
+            - $ref: '#/components/schemas/JourneyNextAction'
+            - type: 'null'
+        tracker:
+          oneOf:
+            - $ref: '#/components/schemas/JourneyTracker'
+            - type: 'null'
+        upcoming:
+          type: array
+          items: {$ref: '#/components/schemas/JourneyNextAction'}
+        history:
+          type: array
+          items: {$ref: '#/components/schemas/JourneyHistoryItem'}
     LeadCreateRequest:
       type: object
       required: [name, phone, sourceId]
